@@ -1138,3 +1138,9 @@ html { scrollbar-color: #8dc9df #eaf8ff; scrollbar-width: thin; }
 .edit-device-fields .pp-limit-arrows button:disabled {
   opacity: 0.4;
 }
+.upload-preference { padding: 1rem; border: 1px solid #a4d9ed; border-radius: 12px; background: #effaff; color: #173c50; }
+.upload-preference h3 { margin: 0; }
+.upload-preference p { margin: .4rem 0 .75rem; }
+.upload-preference-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.upload-preference-actions button { max-width: 100%; overflow-wrap: anywhere; }
+.upload-preference-later { background: transparent; border: 0; color: #22536b; text-decoration: underline; cursor: pointer; padding: .5rem; }

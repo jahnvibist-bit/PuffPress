@@ -785,11 +785,17 @@ function App() {
 
       <main className="dashboard-content">
         {accountId && devices.length >= 2 && dismissedPriority !== promptKey &&
-          !localStorage.getItem(promptKey) && <section aria-label="Upload preference">
-            <p>Which device should PuffPress use first for new uploads?</p>
-            {devices.map(device => <button key={device.id} disabled={Boolean(priorityBusy)}
-              onClick={() => handlePriority(device.id, 1, true)}>{device.name}</button>)}
-            <button disabled={Boolean(priorityBusy)} onClick={dismissPriority}>Decide later</button>
+          !localStorage.getItem(promptKey) && <section className="upload-preference" aria-labelledby="upload-preference-title">
+            <h3 id="upload-preference-title">Where should new uploads go first?</h3>
+            <p>Choose a device you usually keep online. PuffPress tries to store new files there first when it has enough shared space. You can change this in Devices.</p>
+            <div className="upload-preference-actions">
+              {devices.map(device => (
+                <button type="button" className="primary-btn" key={device.id} disabled={Boolean(priorityBusy)}
+                  onClick={() => handlePriority(device.id, 1, true)}>Use {device.name} first</button>
+              ))}
+              <button type="button" className="upload-preference-later" disabled={Boolean(priorityBusy)}
+                onClick={dismissPriority}>Decide later</button>
+            </div>
           </section>}
         {!activeModal && <HelpBot page={activePage} />}
 
