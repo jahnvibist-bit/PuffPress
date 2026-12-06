@@ -2,54 +2,344 @@ import { useRef, useState } from "react";
 import "./ResponsiveHelp.css";
 import "./FishAndFolders.css";
 
-const topics = [
-  ["How do I pair a phone?", ["pair", "qr", "scan", "add device", "jodu"], "Open Add Device, scan the QR on the device sharing storage, then enter its name and allocation. For local testing, open the laptop’s Wi-Fi address on both devices."],
-  ["Why am I disconnected?", ["disconnect", "offline", "connect", "tab", "toggle"], "Use the connection switch on the paired device and keep its dashboard open. If it says another tab is connected, close that tab before connecting here."],
-  ["Can I use mobile data?", ["mobile data", "network", "wifi", "wi fi", "hotspot", "localhost"], "A local laptop address is reachable on the same Wi-Fi. Across networks, both devices need access to the same publicly reachable PuffPress backend."],
-  ["What does priority mean?", ["priority", "backup", "replica", "highest"], "Priority 1 is highest. For a new upload, the highest-ranked online device with enough room can hold all parts. Changing priority affects future uploads."],
-  ["Where is my file stored?", ["where", "stored", "storage", "space", "chunk", "jagah"], "In My Files, expand Where is this file stored? to see the devices holding its parts. My Devices shows each device’s shared capacity and usage."],
-  ["How do I upload?", ["upload", "limit", "size", "large"], "Open Upload on Home, choose a file within the limit shown there, and keep devices with enough shared capacity connected until the upload completes."],
-  ["Why won't my file download?", ["download", "retrieve", "missing part"], "Open My Files and check where the file is stored. Reconnect devices holding the required parts, then retry Download."],
-  ["How do I manage folders?", ["folder", "rename", "organize", "edit folder"], "Open My Files and click a folder to browse it. Use ⋯ on a folder to rename or delete it. Use ⋯ beside a file and choose Move to folder. Removing a folder returns its files to My Files."],
-  ["Can I recover a deleted file?", ["restore", "recover", "trash", "recently deleted", "accidentally"], "If your My Files screen has Recently Deleted, open it, choose the file and select Restore. Permanently deleted files cannot be restored there."],
-  ["How do I remove a device?", ["remove device", "delete device", "release"], "Open My Devices. A device holding chunks must be emptied before removal. Removing an empty device takes its shared allocation out of the pool."],
-  ["How do I find a file?", ["find", "search", "dhundu"], "Open My Files and search by file or folder name. Each matching file shows its location. Check Recently Deleted if you moved it there."],
-  ["How do I sign in?", ["login", "sign in", "account", "sign up"], "Use the email and password for your PuffPress account. New users can choose Sign up on the welcome screen."]
-];
+const topics = {
+  intro: {
+    label: "What is PuffPress?",
+    answer:
+      "PuffPress lets you store files using spare space on your own devices. For example, your phone can upload a photo into space shared by your laptop. Open Help for the Getting Started guide.",
+  },
 
-function answer(question) {
-  const words = question.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().split(/\s+/);
-  const phrase = words.join(" ");
-  let best = null;
-  let score = 0;
-  for (const [, keys, reply] of topics) {
-    const hits = keys.reduce((sum, key) => sum + (key.includes(" ") ?
-      (phrase.includes(key) ? 3 : 0) : (words.some(word => word.startsWith(key)) ? 1 : 0)), 0);
-    if (hits > score) { best = reply; score = hits; }
+  reclaim: {
+    label: "Will I get my storage back?",
+    answer:
+      "Do you mean the space used by a deleted file, or the storage you allocated to a device? Choose one below.",
+    choices: ["cleanup", "remove"],
+  },
+
+  cleanup: {
+    label: "After deleting a file",
+    answer:
+      "Moving a file to Recently Deleted keeps its parts so you can restore it. To free the used space, open My Files → Recently Deleted → Delete permanently. The space becomes available as the devices remove those parts.",
+    choices: ["offlineCleanup", "restore"],
+  },
+
+  offlineCleanup: {
+    label: "What if that device is offline?",
+    answer:
+      "If you already chose Delete permanently, open PuffPress on the device that was offline, connect it using the switch beside your name, and leave its dashboard open. Its space becomes available after cleanup finishes.",
+    choices: ["connect", "space"],
+  },
+
+  remove: {
+    label: "After removing a device",
+    answer:
+      "Removing an empty device stops it from sharing its allocation. For example, if your phone shared 2 GB, removing it reduces your PuffPress capacity by 2 GB. If it still holds file parts, PuffPress blocks removal. Check the file locations before deciding what to delete.",
+    choices: ["location", "cleanup"],
+  },
+
+  location: {
+    label: "Where is my file stored?",
+    answer:
+      "Open My Files, find your file, and expand “Where is this file stored?” You’ll see the devices holding its parts. On a browser-paired device, those parts are kept in PuffPress’s browser storage. The file details show the exact device names for your file.",
+    choices: ["download", "search"],
+  },
+
+  space: {
+    label: "How much space can I use?",
+    answer:
+      "On Home, Your Storage shows the capacity shared by your devices. To check how much you can upload right now, open Upload. It shows the available space on devices that are currently online.",
+    choices: ["upload", "reclaim"],
+  },
+
+  pair: {
+    label: "How do I add a device?",
+    answer:
+      "On Home, tap Add Device. Scan the QR code on the device sharing space, or choose Pair This Device. Give the device a name, choose its storage limit, then connect it from its dashboard.",
+    choices: ["connect", "network"],
+  },
+
+  connect: {
+    label: "How do I reconnect?",
+    answer:
+      "Open PuffPress on the paired device and tap Disconnected beside your name. Keep the dashboard open while sharing storage. If it says another tab is connected, disconnect from that tab first.",
+    choices: ["pair", "download"],
+  },
+
+  network: {
+    label: "Can I use mobile data?",
+    answer:
+      "For a local laptop demo, connect both devices to the same Wi-Fi and open the laptop’s Network URL on the phone. Across different networks, both devices need a reachable PuffPress backend.",
+    choices: ["connect", "pair"],
+  },
+
+  upload: {
+    label: "How do I upload?",
+    answer:
+      "Connect a device that has available shared space. On Home, tap Upload, choose your file, then tap Upload File. If it fails, compare the file size with the available space shown in the upload window.",
+    choices: ["space", "connect", "location"],
+  },
+
+  download: {
+    label: "Why won’t my file download?",
+    answer:
+      "Open My Files and expand the file’s storage details. Download needs an online copy of every required part. If one device holds the whole file, that device alone can be enough. Reconnect the device holding any missing parts, then choose Download.",
+    choices: ["location", "connect"],
+  },
+
+  restore: {
+    label: "Can I restore a deleted file?",
+    answer:
+      "Open My Files → Recently Deleted. Find the file and choose Restore. If you already chose Delete permanently, PuffPress can’t restore it from there.",
+    choices: ["search", "cleanup"],
+  },
+
+  folder: {
+    label: "How do folders work?",
+    answer:
+      "Open My Files and choose New folder. Use a folder’s ⋯ menu to rename or delete it. To move a file, open the file’s ⋯ menu and choose the destination folder.",
+    choices: ["search", "location"],
+  },
+
+  search: {
+    label: "How do I find a file?",
+    answer:
+      "Open My Files and type part of the filename into Search. If you moved the file to Recently Deleted, open that section to find or restore it.",
+    choices: ["location", "restore"],
+  },
+
+  priority: {
+    label: "What is device priority?",
+    answer:
+      "Priority 1 is highest. On a new upload, PuffPress first tries the highest-ranked online device with enough space. Changing priority affects future uploads. You can see where an existing file is stored in My Files.",
+    choices: ["location", "upload"],
+  },
+
+  account: {
+    label: "How do I sign in?",
+    answer:
+      "Enter your account email and password on the sign-in screen. For a new account, choose New here? Sign up. Once you save your display name, PuffPress remembers it for that account.",
+    choices: ["password", "intro"],
+  },
+
+  password: {
+    label: "I forgot my password",
+    answer:
+      "On the sign-in screen, tap Forgot password?, enter your account email, and request the reset link. Open the link from your inbox and choose a new password.",
+    choices: ["account"],
+  },
+
+  unknown: {
+    label: "Help me choose",
+    answer:
+      "I’m not sure which PuffPress action you mean. Are you asking about a file, a device, or storage space?",
+    choices: ["location", "connect", "reclaim", "upload"],
+  },
+};
+
+const pageSuggestions = {
+  home: ["intro", "upload", "reclaim"],
+  files: ["location", "download", "restore"],
+  devices: ["connect", "remove", "space"],
+  help: ["pair", "location", "reclaim"],
+};
+
+function chooseTopic(raw, previous) {
+  const question = raw
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .replace(/\b(stoatge|stoarge|storge|storag)\b/g, "storage")
+    .replace(/\b(wapis|wapas|vapas|waapas)\b/g, "back");
+
+  const has = pattern => pattern.test(question);
+
+  const file = has(/\b(file|files|photo|photos|document|pdf|image|video|data)\b/);
+  const device = has(/\b(device|phone|laptop|tablet|pc)\b/);
+  const deleted = has(/\b(delete|deleted|deleting|deletion|hata|hataya|hatane|remove|removed|removing|purge)\b/);
+  const space = has(/\b(storage|space|capacity|jagah|memory|gb|mb)\b/);
+  const offline = has(/\b(offline|band|off|disconnected)\b/);
+  const returning = has(/\b(return|returned|back|reclaim|release|released|milegi|milega|recover)\b/);
+  const storageContext = ["reclaim", "cleanup", "remove", "offlineCleanup"].includes(previous);
+
+  if (!question) return "unknown";
+
+  if (
+    has(/\b(password|passw?ord)\b/) &&
+    has(/\b(reset|forgot|forget|bhul|bhool)\b/)
+  ) {
+    return "password";
   }
-  return best || "I don’t have a guide for that question yet. Try pairing, connection, folders, storage, uploads, downloads or recovery.";
+
+  if (
+    (has(/\b(restore|recover|undo)\b/) && !space) ||
+    (file && returning && !space && deleted)
+  ) {
+    return "restore";
+  }
+
+  if (
+    offline &&
+    (previous === "cleanup" || previous === "offlineCleanup" || (deleted && file))
+  ) {
+    return "offlineCleanup";
+  }
+
+  if (device && deleted && !file) return "remove";
+  if (has(/\b(folder|folders)\b/) && !space) return "folder";
+
+  if (
+    (deleted && (file || space || storageContext)) ||
+    has(/\b(permanent|permanently|trash|recently deleted)\b/)
+  ) {
+    return "cleanup";
+  }
+
+  if (space && returning) return "reclaim";
+
+  if (has(/\b(download|downlod|retrieve)\b/) || (offline && previous === "download")) {
+    return "download";
+  }
+
+  if (has(/\b(upload|uplod|uploading)\b/)) return "upload";
+
+  if (
+    has(/\b(where|kaha|kahan|kidhar|kis device)\b/) &&
+    (file || has(/\b(stored|saved|save|store|gayi|gaya)\b/))
+  ) {
+    return "location";
+  }
+
+  if (has(/\b(search|find|dhundu|dhundna)\b/) && file) return "search";
+  if (has(/\b(priority|replica)\b/)) return "priority";
+  if (has(/\b(wifi|wi fi|hotspot|mobile data|localhost)\b/)) return "network";
+  if (has(/\b(pair|pairing|qr|scan|add device|jodna)\b/)) return "pair";
+  if (offline || has(/\b(connect|reconnect|disconnect|toggle)\b/)) return "connect";
+
+  if (space && has(/\b(free|available|left|limit|kitni|kitna|full|remaining)\b/)) {
+    return "space";
+  }
+
+  if (has(/\b(login|sign in|sign up|signup|log in|display name)\b/)) {
+    return "account";
+  }
+
+  if (has(/\b(what is puffpress|puffpress kya|getting started|how does puffpress work)\b/)) {
+    return "intro";
+  }
+
+  return "unknown";
 }
 
-export default function HelpBot({page}) {
+export default function HelpBot({ page }) {
   const trigger = useRef(null);
-  const [seen, setSeen] = useState(false);
-  const suggested = ({files:[7,10,8], devices:[1,3,4], help:[0,5,8]})[page] || [0,5,4];
   const [open, setOpen] = useState(false);
+  const [seen, setSeen] = useState(false);
   const [query, setQuery] = useState("");
-  const [reply, setReply] = useState("");
-  function ask(value) { setQuery(value); setReply(answer(value)); }
-  function close() { setOpen(false); trigger.current?.focus(); }
-  return <aside className="pp-guide pp-floating" onKeyDown={e => {if (open && e.key === "Escape") close();}}>
-    <button ref={trigger} className="pp-fish" type="button" aria-expanded={open}
-      title={open ? "Close help" : "Ask PuffPress"} aria-label={open ? "Close help" : "Ask PuffPress"}
-      onClick={() => {setSeen(true); open ? close() : setOpen(true);}}><span aria-hidden="true">🐡</span>{!seen && <small>Ask PuffPress</small>}</button>
-    {open && <section aria-label="PuffPress help"><strong>Ask PuffPress</strong>
-      <form onSubmit={e => { e.preventDefault(); if (query.trim()) ask(query); }}>
-        <label>Ask about PuffPress<input autoFocus value={query} onChange={e => setQuery(e.target.value)} /></label>
-        <button disabled={!query.trim()}>Ask</button>
-      </form>
-      <div>{suggested.map(index => topics[index]).map(([title]) => <button key={title} onClick={() => ask(title)}>{title}</button>)}</div>
-      <p role="status">{reply}</p>
-    </section>}
-  </aside>;
+  const [conversation, setConversation] = useState([]);
+
+  const latest = conversation[conversation.length - 1];
+  const choices = latest
+    ? topics[latest.topic].choices || []
+    : pageSuggestions[page] || pageSuggestions.home;
+
+  function addAnswer(question, topic) {
+    setConversation(previous => [
+      ...previous.slice(-3),
+      { question, topic },
+    ]);
+    setQuery("");
+  }
+
+  function ask(event) {
+    event.preventDefault();
+    const question = query.trim();
+    if (!question) return;
+
+    addAnswer(question, chooseTopic(question, latest?.topic));
+  }
+
+  function close() {
+    setOpen(false);
+    trigger.current?.focus();
+  }
+
+  return (
+    <aside
+      className="pp-guide pp-floating"
+      onKeyDown={event => {
+        if (open && event.key === "Escape") close();
+      }}
+    >
+      <button
+        ref={trigger}
+        type="button"
+        className="pp-fish"
+        aria-expanded={open}
+        aria-label={open ? "Close help" : "Ask Puffy"}
+        title={open ? "Close help" : "Ask Puffy"}
+        onClick={() => {
+          setSeen(true);
+          if (open) close();
+          else setOpen(true);
+        }}
+      >
+        <span aria-hidden="true">🐡</span>
+        {!seen && <small>Ask Puffy</small>}
+      </button>
+
+      {open && (
+        <section aria-label="PuffPress help">
+          <header className="pp-chat-header">
+  <strong>Ask Puffy</strong>
+  <button
+    type="button"
+    className="pp-chat-close"
+    onClick={close}
+    aria-label="Close Puffy chat"
+    title="Close chat"
+  >
+    ×
+  </button>
+</header>
+
+          <div role="log" aria-label="Conversation with Puffy">
+            {conversation.map((turn, index) => (
+              <div key={`${index}-${turn.question}`}>
+                <p><strong>You:</strong> {turn.question}</p>
+                <p><strong>Puffy:</strong> {topics[turn.topic].answer}</p>
+              </div>
+            ))}
+          </div>
+
+          <div>
+            {choices.map(id => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => addAnswer(topics[id].label, id)}
+              >
+                {topics[id].label}
+              </button>
+            ))}
+          </div>
+
+          <form onSubmit={ask}>
+            <label>
+              Ask about PuffPress
+              <input
+                autoFocus
+                value={query}
+                onChange={event => setQuery(event.target.value)}
+                placeholder="e.g. meri photo kidhar gayi?"
+                maxLength={400}
+              />
+            </label>
+            <button type="submit" disabled={!query.trim()}>
+              Ask
+            </button>
+          </form>
+        </section>
+      )}
+    </aside>
+  );
 }

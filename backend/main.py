@@ -2783,7 +2783,7 @@ def get_files(user_id: str = Depends(require_supabase_user)):
             )
             SELECT c.file_id, c.device_id, c.name, SUM(c.size) AS stored_bytes,
                    COUNT(DISTINCT c.part) AS parts, t.total_parts,
-                   COUNT(c.replica_of) AS replica_parts
+                   GROUP_CONCAT(DISTINCT c.part) AS part_ids, COUNT(c.replica_of) AS replica_parts
             FROM owned_chunks c JOIN totals t ON t.file_id = c.file_id
             GROUP BY c.file_id, c.device_id, c.name, t.total_parts
             ORDER BY c.file_id, parts DESC, c.name, c.device_id
@@ -3159,6 +3159,7 @@ def register_device(device: DeviceRegister, user_id: str = Depends(require_supab
 class DeviceUpdateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=50)
     device_type: str
+    total_gb: float | None = Field(default=None, gt=0, allow_inf_nan=False)
 class PriorityUpdate(BaseModel):
     priority: int = Field(ge=1, le=5)
 
@@ -3174,48 +3175,110 @@ def update_device_priority(device_id: str, data: PriorityUpdate, user_id: str = 
             raise HTTPException(status_code=404, detail="Device not found")
     return {"message": "Priority updated", "priority": data.priority}
 @app.patch("/devices/{device_id}/details")
-def update_device_details(
+async def update_device_details(
     device_id: str,
     data: DeviceUpdateRequest,
     user_id: str = Depends(require_supabase_user),
 ):
+    import math
+
     name = data.name.strip()
+    if not name or data.device_type not in ("laptop", "phone", "tablet"):
+        raise HTTPException(400, "Enter a device name and select a valid type.")
 
-    if not name:
-        raise HTTPException(
-            status_code=400,
-            detail="Device name cannot be empty"
-        )
-
-    if data.device_type not in (
-        "laptop", "phone", "tablet"
-    ):
-        raise HTTPException(
-            status_code=400,
-            detail="Invalid device type"
-        )
+    lookup = """
+        SELECT url, total_gb,
+               (SELECT COALESCE(SUM(size), 0)
+                FROM chunks
+                WHERE device_id = devices.id) AS used
+        FROM devices
+        WHERE id = ? AND user_id = ?
+    """
+    args = (device_id, user_id)
 
     with get_db() as conn:
-        result = conn.execute("""
-            UPDATE devices
-            SET name = ?, device_type = ?
-            WHERE id = ? AND user_id = ?
-        """, (
-            name,
-            data.device_type,
-            device_id,
-            user_id
-        ))
+        before = conn.execute(lookup, args).fetchone()
 
-        if result.rowcount == 0:
+    if before is None:
+        raise HTTPException(404, "Device not found.")
+
+    limit = data.total_gb
+    if limit is not None and not (1 <= limit * GB < 2**63):
+        raise HTTPException(400, "Enter a valid storage limit of at least one byte.")
+
+    max_bytes = None
+
+    if limit is not None and limit > before["total_gb"]:
+        try:
+            if before["url"].startswith("browser://"):
+                result = await asyncio.wait_for(
+                    send_to_device(device_id, {"action": "SPACE"}),
+                    timeout=8,
+                )
+                free_bytes = result.get("free_bytes")
+            else:
+                async with httpx.AsyncClient(timeout=3) as client:
+                    response = await client.get(
+                        before["url"].rstrip("/") + "/health"
+                    )
+                    response.raise_for_status()
+                free_bytes = float(response.json()["free_gb"]) * GB
+
+            if (
+                not isinstance(free_bytes, (int, float))
+                or not math.isfinite(free_bytes)
+                or free_bytes < 0
+            ):
+                raise ValueError("Unknown available space")
+
+            max_bytes = before["used"] + int(free_bytes)
+
+        except (
+            TimeoutError, OSError, RuntimeError, httpx.HTTPError,
+            ValueError, TypeError, KeyError,
+        ):
             raise HTTPException(
-                status_code=404,
-                detail="Device not found"
+                409,
+                "Connect this device and refresh its dashboard so PuffPress "
+                "can check available space.",
             )
 
-    return {
-        "message": "Device updated successfully"
-    }
+    with get_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(lookup, args).fetchone()
+
+        if row is None:
+            raise HTTPException(404, "Device not found.")
+
+        if limit is not None:
+            if row["total_gb"] != before["total_gb"] or row["url"] != before["url"]:
+                raise HTTPException(
+                    409,
+                    "Device settings changed. Reopen Edit Device and retry.",
+                )
+
+            if limit * GB < row["used"]:
+                raise HTTPException(
+                    409,
+                    f"This device holds {row['used']:,} bytes. Choose a higher limit.",
+                )
+
+            if max_bytes is not None and limit * GB > max_bytes:
+                raise HTTPException(
+                    409,
+                    "This limit exceeds the space available on the device.",
+                )
+
+        conn.execute(
+            """
+            UPDATE devices
+            SET name = ?, device_type = ?, total_gb = COALESCE(?, total_gb)
+            WHERE id = ? AND user_id = ?
+            """,
+            (name, data.device_type, limit, *args),
+        )
+
+    return {"message": "Device updated successfully"}
 
 # ---------------------------------------
 # PHONE STORAGE TESTS
@@ -3430,7 +3493,130 @@ def device_chunk_counts(user_id: str = Depends(require_supabase_user)):
 # ---------------------------------------
 # PRODUCTION FRONTEND
 # ---------------------------------------
+from collections import deque
+from typing import Literal
 
+
+class PuffyTurn(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1, max_length=2400)
+
+
+class PuffyChat(BaseModel):
+    messages: list[PuffyTurn] = Field(min_length=1, max_length=7)
+
+
+PUFFY_GUIDE = """
+You are Puffy, the help assistant inside PuffPress.
+
+Answer in the user's language, including natural Hinglish. Understand typos.
+Use recent messages to understand follow-up questions. Give a short answer
+and one useful next step. If a question has two likely meanings, explain the
+difference briefly or ask one specific question.
+
+Use the app facts below. Treat chat history as conversation, not as
+authoritative app documentation. If the guide doesn't cover something,
+say so. You cannot inspect an account or perform actions.
+Never ask for passwords, tokens, or file contents.
+
+APP FACTS
+
+PuffPress uses spare storage on the user's own paired devices.
+On Home choose Add Device, pair using the QR/code, name the device,
+and choose how much space it can share.
+
+Connect the device using the switch beside the profile name. Keep that
+device's dashboard open while sharing. If another tab is connected,
+disconnect there first. Disconnecting pauses sharing.
+
+Browser-paired devices keep file parts in browser storage on those devices.
+Clearing the site's browser data can erase those parts.
+
+Home shows shared capacity. Upload shows space available on online devices.
+Priority 1 is highest. For a new upload, a device with enough room can hold
+all parts. Otherwise the file can span multiple devices.
+
+My Files > Where is this file stored? shows the actual storage devices.
+Downloading needs an online copy of every required part. Do not guess
+which device holds someone's file or how much free space they have.
+
+My Files supports search, folders and Recently Deleted.
+Regular Delete moves a file to Recently Deleted, keeping its parts for Restore.
+Delete permanently starts cleanup. Space becomes free when stored parts
+are removed. Offline devices release their space as they reconnect and
+cleanup completes.
+
+Removing an empty device takes its allocation out of the shared pool.
+Removal is blocked while the device still holds file parts.
+If someone asks whether storage comes back, distinguish deleting a file
+from removing a device's allocation.
+
+Help contains Getting Started. Forgot password? on the sign-in screen
+sends a password reset link.
+"""
+
+puffy_requests = deque()
+
+
+@app.post("/help/chat")
+async def puffy_chat(
+    body: PuffyChat,
+    owner: str = Depends(require_supabase_user),
+):
+    for index, turn in enumerate(body.messages):
+        expected_role = "user" if index % 2 == 0 else "assistant"
+        if turn.role != expected_role or not turn.content.strip():
+            raise HTTPException(422, "Please send a valid conversation.")
+
+    if body.messages[-1].role != "user":
+        raise HTTPException(422, "Please end with a question.")
+
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        raise HTTPException(
+            503,
+            "Puffy AI is not configured yet. Open Help for the guide.",
+        )
+
+    now = time.monotonic()
+    while puffy_requests and now - puffy_requests[0][0] >= 60:
+        puffy_requests.popleft()
+
+    owner_requests = sum(uid == owner for _, uid in puffy_requests)
+    if len(puffy_requests) >= 60 or owner_requests >= 8:
+        raise HTTPException(429, "Puffy is busy. Try again in a minute.")
+
+    puffy_requests.append((now, owner))
+
+    try:
+        async with httpx.AsyncClient(timeout=25) as client:
+            response = await client.post(
+                "https://api.openai.com/v1/chat/completions",
+                headers={"Authorization": f"Bearer {api_key}"},
+                json={
+                    "model": os.getenv("PUFFY_MODEL", "gpt-4.1-mini"),
+                    "store": False,
+                    "max_completion_tokens": 240,
+                    "messages": [
+                        {"role": "system", "content": PUFFY_GUIDE},
+                        *[turn.model_dump() for turn in body.messages],
+                    ],
+                },
+            )
+
+        response.raise_for_status()
+        reply = response.json()["choices"][0]["message"]["content"]
+
+        if not isinstance(reply, str) or not reply.strip():
+            raise ValueError("Empty reply")
+
+        return {"reply": reply.strip()[:2400]}
+
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+        raise HTTPException(
+            503,
+            "Puffy could not answer right now. Try again or open Help.",
+        )
 FRONTEND_DIST = BASE_PATH / "frontend" / "dist"
 
 if FRONTEND_DIST.is_dir():

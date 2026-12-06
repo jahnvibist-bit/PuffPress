@@ -1,37 +1,63 @@
-import HelpBot from "./components/HelpBot.jsx";
-import { useState, useEffect, useRef, useCallback } from "react";
-import "./PopupLayout.css";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   getDevices,
   getFiles,
   getstorage,
-  deleteFile, restoreFile, purgeFile,
+  deleteFile,
+  restoreFile,
+  purgeFile,
   uploadFile,
   loginOwner,
-  checkOwnerSession,
   createPairing,
   removeDevice,
   downloadFile,
   setDevicePriority,
   updateDeviceDetails,
-  testBinaryStorage
 } from "./api.js";
 import { signUpUser, signOutUser, supabase } from "./supabase.js";
 import DeviceConnection from "./components/DeviceConnection.jsx";
-import "./App.css";
+import FileList from "./components/FileList.jsx";
+import HelpBot from "./components/HelpBot.jsx";
 import PairCode from "./components/PairCode.jsx";
+import "./PopupLayout.css";
+import "./App.css";
 import "./components/PairingLayout.css";
 import "./FormControls.css";
-import FileList from "./components/FileList.jsx";
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || "";
+const PAGES = [
+  ["home", "⌂", "Home"],
+  ["files", "▤", "My Files"],
+  ["devices", "⌁", "Devices"],
+  ["help", "♡", "Help"],
+];
+
+const GUIDE_STEPS = [
+  {
+    title: "Set up a device",
+    text: "On Home, choose Add Device. Scan the code on the device sharing storage, give it a name, choose a storage limit, and connect it from its dashboard.",
+    clip: import.meta.env.VITE_DEMO_SETUP_URL,
+  },
+  {
+    title: "Upload and find a file",
+    text: "Choose Upload on Home. In My Files, open “Where is this file stored?” to see which devices hold your file.",
+    clip: import.meta.env.VITE_DEMO_UPLOAD_URL,
+  },
+  {
+    title: "Reconnect and download",
+    text: "If a device holding the parts you need is offline, open its dashboard and use the switch beside your name. Then return to My Files and choose Download.",
+    clip: import.meta.env.VITE_DEMO_RECONNECT_URL,
+  },
+];
+
+const FOURTEEN_DAYS = 14 * 24 * 60 * 60 * 1000;
+
 function formatStorage(gb) {
   const value = Number(gb) || 0;
 
   if (value <= 0) return "0 MB";
 
-  if (value < 0.01) {
-    return `${(value * 1024).toFixed(2)} MB`;
+  if (value < 1) {
+    return `${Number((value * 1024).toFixed(2))} MB`;
   }
 
   return `${value.toFixed(2)} GB`;
@@ -39,166 +65,301 @@ function formatStorage(gb) {
 
 function formatFileSize(bytes) {
   const value = Number(bytes) || 0;
-
   if (value >= 1024 ** 3) return `${(value / 1024 ** 3).toFixed(2)} GB`;
-  if (value < 1024) return `${value} B`;
-  if (value < 1024 * 1024) {
-    return `${(value / 1024).toFixed(2)} KB`;
-  }
-
-  return `${(value / (1024 * 1024)).toFixed(2)} MB`;
+  if (value >= 1024 ** 2) return `${(value / 1024 ** 2).toFixed(2)} MB`;
+  if (value >= 1024) return `${(value / 1024).toFixed(2)} KB`;
+  return `${value} B`;
 }
 
 function App() {
   const [activePage, setActivePage] = useState("home");
+  const [activeModal, setActiveModal] = useState(null);
+
+  const [checkingAuth, setCheckingAuth] = useState(true);
+  const [accountId, setAccountId] = useState(null);
+  const currentAccount = useRef(null);
+  const [user, setUser] = useState("");
+  const [name, setName] = useState("");
+  const [nameError, setNameError] = useState("");
+  const [savingName, setSavingName] = useState(false);
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [authMode, setAuthMode] = useState("signin");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [authNotice, setAuthNotice] = useState("");
+  const [recovery, setRecovery] = useState(false);
+
+  const [guide, setGuide] = useState(null);
+  const explicitLogin = useRef(false);
+
+  const [storage, setStorage] = useState(null);
+  const [devices, setDevices] = useState([]);
+  const [files, setFiles] = useState([]);
+  const [folders, setFolders] = useState([]);
+  const [error, setError] = useState("");
+
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadMessage, setUploadMessage] = useState("");
+  const inputRef = useRef(null);
+
+  const [fileJobs, setFileJobs] = useState({});
+  const [fileErrors, setFileErrors] = useState({});
+  const jobIds = useRef(new Set());
+
   const [pairing, setPairing] = useState(null);
   const [pairingLoading, setPairingLoading] = useState(false);
   const [pairingError, setPairingError] = useState("");
   const [qrFailed, setQrFailed] = useState(false);
 
-  const [user, setUser] = useState(
-    () => localStorage.getItem("puffpress_name") || ""
-  );
-  const [name, setName] = useState("");
-
-  const [storage, setStorage] = useState(null);
-  const [devices, setDevices] = useState([]);
-  const [files, setFiles] = useState([]);
-
-  const [activeModal, setActiveModal] = useState(null);
-  const [selectedFile, setSelectedFile] = useState(null);
-  const [isUploading, setIsUploading] = useState(false);
-  const [folders, setFolders] = useState([]);
-  const [fileJobs, setFileJobs] = useState({});
-  const [fileErrors, setFileErrors] = useState({});
-  const jobIds = useRef(new Set());
-  const [releaseNotice, setReleaseNotice] = useState("");
-  const [removingDeviceId, setRemovingDeviceId] = useState(null);
-  const [error, setError] = useState("");
-  const [authenticated, setAuthenticated] = useState(false);
-  const [checkingAuth, setCheckingAuth] = useState(true);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [signupMode, setSignupMode] = useState(false);
-  const [authBusy, setAuthBusy] = useState(false);
   const [priorityBusy, setPriorityBusy] = useState(null);
   const [editingDevice, setEditingDevice] = useState(null);
   const [editName, setEditName] = useState("");
+  const [editLimit, setEditLimit] = useState("");
   const [editType, setEditType] = useState("laptop");
   const [editBusy, setEditBusy] = useState(false);
-  const [loginError, setLoginError] = useState("");
-  const inputRef = useRef(null);
+  const [removingDeviceId, setRemovingDeviceId] = useState(null);
+  const [releaseNotice, setReleaseNotice] = useState("");
+
   useEffect(() => {
-    checkOwnerSession()
-      .then(setAuthenticated)
-      .catch(() => setAuthenticated(false))
-      .finally(() => setCheckingAuth(false));
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setAuthenticated(Boolean(session?.access_token));
-      if (!session) {
-        setStorage(null);
-        setDevices([]);
-        setFiles([]);
-        setPairing(null);
-        setReleaseNotice("");
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      (event, session) => {
+        const nextId = session?.user?.id ?? null;
+
+        if (nextId !== currentAccount.current) {
+          setStorage(null);
+          setDevices([]);
+          setFiles([]);
+          setFolders([]);
+          setPairing(null);
+          setSelectedFile(null);
+          setReleaseNotice("");
+          setFileJobs({});
+          setFileErrors({});
+          setName("");
+          setNameError("");
+          setError("");
+          setGuide(null);
+          setActiveModal(null);
+          setActivePage("home");
+        }
+
+        currentAccount.current = nextId;
+        setAccountId(nextId);
+
+        const savedName = session?.user?.user_metadata?.display_name;
+        setUser(typeof savedName === "string" ? savedName.trim() : "");
+        setCheckingAuth(false);
+
+        if (event === "PASSWORD_RECOVERY") {
+          setRecovery(true);
+          setPassword("");
+          setShowPassword(false);
+          setAuthNotice("");
+          setAuthError("");
+        }
+
+        if (!nextId) {
+          setRecovery(false);
+          setShowPassword(false);
+        }
       }
-    });
+    );
+
     return () => subscription.unsubscribe();
   }, []);
-  const loadData = useCallback(async () => {
-    try {
-      const [storageData, deviceData, fileData] =
-        await Promise.all([
-          getstorage(),
-          getDevices(),
-          getFiles(),
-        ]);
 
+  useEffect(() => {
+    if (!accountId || !user || recovery) return;
+
+    const key = `puffpress:last-guide-visit:${accountId}`;
+    const now = Date.now();
+    const lastVisit = Number(localStorage.getItem(key));
+
+    if (!lastVisit) {
+      setGuide("first");
+    } else if (explicitLogin.current || now - lastVisit >= FOURTEEN_DAYS) {
+      setGuide("returning");
+    }
+
+    explicitLogin.current = false;
+    localStorage.setItem(key, String(now));
+
+    function recordVisit() {
+      if (document.visibilityState !== "visible") return;
+
+      const previous = Number(localStorage.getItem(key));
+      const time = Date.now();
+
+      if (previous && time - previous >= FOURTEEN_DAYS) {
+        setGuide("returning");
+      }
+      localStorage.setItem(key, String(time));
+    }
+
+    document.addEventListener("visibilitychange", recordVisit);
+    return () => document.removeEventListener("visibilitychange", recordVisit);
+  }, [accountId, user, recovery]);
+
+  const loadData = useCallback(async () => {
+    const owner = currentAccount.current;
+    if (!owner) return;
+
+    try {
+      const [storageData, deviceData, fileData] = await Promise.all([
+        getstorage(),
+        getDevices(),
+        getFiles(),
+      ]);
+
+      if (currentAccount.current !== owner) return;
       setStorage(storageData);
       setDevices(deviceData.devices || []);
       setFiles(fileData.files || []);
       setFolders(fileData.folders || []);
       setError("");
     } catch (err) {
+      if (currentAccount.current !== owner) return;
       console.error("Loading error:", err);
-      setError("Could not connect to PuffPress backend.");
+      setError("Could not refresh your dashboard. Check your connection and retry.");
     }
   }, []);
 
   useEffect(() => {
-    if (!user || !authenticated) return;
+    if (!accountId || !user || recovery) return;
 
     loadData();
-
     const interval = setInterval(loadData, 15000);
-
-    const refreshOnFocus = () => {
-      loadData();
-    };
-
-    window.addEventListener("focus", refreshOnFocus);
+    window.addEventListener("focus", loadData);
 
     return () => {
       clearInterval(interval);
-      window.removeEventListener("focus", refreshOnFocus);
+      window.removeEventListener("focus", loadData);
     };
-  }, [user, authenticated, loadData]);
+  }, [accountId, user, recovery, loadData]);
+
+  function changeAuthMode(mode) {
+    setAuthMode(mode);
+    setPassword("");
+    setShowPassword(false);
+    setAuthError("");
+    setAuthNotice("");
+  }
+
   async function handleOwnerLogin(event) {
     event.preventDefault();
-    setLoginError("");
-
+    if (authBusy) return;
     setAuthBusy(true);
+    setAuthError("");
+    setAuthNotice("");
+
     try {
-      if (signupMode) {
-        const result = await signUpUser(email.trim(), password);
-      if (!result.session) {
-        alert("📩 Check your email!\n\nWe've sent you a verification link. Please confirm your email before signing in.");
-        setLoginError("");
-        setSignupMode(false);
+      if (authMode === "forgot") {
+        const { error: resetError } = await supabase.auth.resetPasswordForEmail(
+          email.trim(),
+          { redirectTo: window.location.origin + window.location.pathname }
+        );
+        if (resetError) throw resetError;
+        setAuthNotice("If this email has an account, check your inbox for a reset link.");
         return;
       }
+
+      explicitLogin.current = true;
+
+      if (authMode === "signup") {
+        const result = await signUpUser(email.trim(), password);
+        if (!result.session) {
+          explicitLogin.current = false;
+          changeAuthMode("signin");
+          setAuthNotice("Check your email and confirm your account before signing in.");
+          return;
+        }
       } else {
         await loginOwner(email.trim(), password);
       }
-      setAuthenticated(true);
+
       setPassword("");
+      setShowPassword(false);
+      setAuthMode("signin");
     } catch (err) {
-      setLoginError(err.message || "Authentication failed");
+      explicitLogin.current = false;
+      setAuthError(err.message || "Could not complete this request. Please try again.");
     } finally {
       setAuthBusy(false);
     }
   }
-  function enterApp(event) {
+
+  async function saveNewPassword(event) {
     event.preventDefault();
+    if (authBusy) return;
+    setAuthBusy(true);
+    setAuthError("");
 
-    if (!name.trim()) return;
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({ password });
+      if (updateError) throw updateError;
 
-    const cleanName = name.trim();
-    localStorage.setItem("puffpress_name", cleanName);
-    setUser(cleanName);
+      changeAuthMode("signin");
+      setRecovery(false);
+    } catch (err) {
+      setAuthError(err.message || "Could not update your password. Please try again.");
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  async function enterApp(event) {
+    event.preventDefault();
+    const displayName = name.trim();
+    if (!displayName || savingName) return;
+
+    setSavingName(true);
+    setNameError("");
+
+    try {
+      const { error: updateError } = await supabase.auth.updateUser({
+        data: { display_name: displayName },
+      });
+      if (updateError) throw updateError;
+      setUser(displayName);
+    } catch (err) {
+      setNameError(err.message || "Could not save your name. Please try again.");
+    } finally {
+      setSavingName(false);
+    }
   }
 
   async function logout() {
     try {
       await signOutUser();
       localStorage.removeItem("puffpress_name");
-      setUser("");
-      setAuthenticated(false);
-      setStorage(null);
-      setDevices([]);
-      setFiles([]);
-      setActiveModal(null);
+      changeAuthMode("signin");
     } catch (err) {
-      alert(err.message || "Sign out failed");
+      alert(err.message || "Sign out failed.");
     }
+  }
+
+  function navigate(page) {
+    setActivePage(page);
+    if (page === "help") setGuide(null);
   }
 
   async function runFileJob(file, kind) {
     if (jobIds.current.has(file.id)) return;
     jobIds.current.add(file.id);
-    const progress = percent => setFileJobs(jobs => ({...jobs, [file.id]: {kind, percent}}));
+    const owner = currentAccount.current;
+
+    function progress(percent) {
+      if (owner !== currentAccount.current) return;
+      setFileJobs(jobs => ({ ...jobs, [file.id]: { kind, percent } }));
+    }
+
     progress(null);
-    setFileErrors(errors => ({...errors, [file.id]: ""}));
+    setFileErrors(errors => ({ ...errors, [file.id]: "" }));
+
     try {
       if (kind === "delete") {
         await deleteFile(file.id);
@@ -208,6 +369,8 @@ function App() {
         await purgeFile(file.id);
       } else {
         const blob = await downloadFile(file.id, progress);
+        if (owner !== currentAccount.current) return;
+
         const url = URL.createObjectURL(blob);
         const link = document.createElement("a");
         link.href = url;
@@ -218,14 +381,15 @@ function App() {
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
     } catch (err) {
-      setFileErrors(errors => ({...errors, [file.id]: err.message}));
+      if (owner === currentAccount.current) {
+        setFileErrors(errors => ({ ...errors, [file.id]: err.message }));
+      }
     } finally {
-      try {
+      jobIds.current.delete(file.id);
+      if (owner === currentAccount.current) {
         if (kind !== "download") await loadData();
-      } finally {
-        jobIds.current.delete(file.id);
         setFileJobs(jobs => {
-          const next = {...jobs};
+          const next = { ...jobs };
           delete next[file.id];
           return next;
         });
@@ -239,24 +403,33 @@ function App() {
       await setDevicePriority(deviceId, Number(priority));
       await loadData();
     } catch (err) {
-      alert(err.message || "Could not update priority");
+      alert(err.message || "Could not update priority.");
     } finally {
       setPriorityBusy(null);
     }
   }
-  function openDeviceEdit(device) {
-  setEditingDevice(device);
-  setEditName(device.name);
-  setEditType(
-    device.device_type === "unknown" || !device.device_type
-      ? "laptop"
-      : device.device_type
-  );
-  setActiveModal("editDevice");
-}
 
-async function handleDeviceEdit() {
+  function openDeviceEdit(device) {
+    setEditingDevice(device);
+    setEditName(device.name);
+    setEditLimit(String(Number(device.total_gb) * 1024));
+    setEditType(
+      device.device_type && device.device_type !== "unknown"
+        ? device.device_type
+        : "laptop"
+    );
+    setActiveModal("editDevice");
+  }
+
+  async function handleDeviceEdit() {
   if (!editingDevice || !editName.trim() || editBusy) return;
+
+  const limit = Number(editLimit) / 1024;
+
+  if (!Number.isFinite(limit) || limit <= 0) {
+    alert("Enter a storage limit greater than zero.");
+    return;
+  }
 
   setEditBusy(true);
 
@@ -264,70 +437,71 @@ async function handleDeviceEdit() {
     await updateDeviceDetails(
       editingDevice.id,
       editName.trim(),
-      editType
+      editType,
+      limit === Number(editingDevice.total_gb) ? undefined : limit
     );
 
     await loadData();
     setActiveModal(null);
   } catch (err) {
-    alert(err.message || "Device update failed");
+    alert(err.message || "Could not update the device.");
   } finally {
     setEditBusy(false);
   }
 }
+  const online = devices.filter(device => device.status === "online");
 
+  const availableStorage = online.reduce(
+    (sum, device) => sum + Math.max(0, Number(device.free_gb) || 0),
+    0
+  );
   async function handleUpload() {
+    if (isUploading) return;
+    setUploadMessage("");
+
     if (!selectedFile) {
-      alert("Please select a file first.");
+      setUploadMessage("Choose a file to upload.");
       return;
     }
-
     if (selectedFile.size > Math.floor(availableStorage * 1024 ** 3)) {
-      alert("This file exceeds the remaining shared space on your online devices.");
+      setUploadMessage("Choose a smaller file or connect another device with shared space.");
       return;
     }
 
+    setIsUploading(true);
     try {
-      setIsUploading(true);
-
       const result = await uploadFile(selectedFile);
-
       if (result.message !== "File uploaded successfully") {
         throw new Error(result.detail || "Upload failed");
       }
-
       await loadData();
       setSelectedFile(null);
-
-      if (inputRef.current) {
-        inputRef.current.value = "";
-      }
-
+      if (inputRef.current) inputRef.current.value = "";
       setActiveModal(null);
     } catch (err) {
-      console.error("Upload error:", err);
-      alert(err.message || "Upload failed");
+      setUploadMessage(
+        `${err.message || "Upload interrupted"}. Check your connection and try Upload File again.`
+      );
     } finally {
       setIsUploading(false);
     }
   }
 
   async function handleCreatePairing() {
+    if (pairingLoading) return;
     setPairingLoading(true);
     setPairingError("");
     setQrFailed(false);
 
     try {
       const data = await createPairing();
-
-      if (!data?.pairing_id) {
-        throw new Error("Backend did not return a pairing ID.");
-      }
+      if (!data?.pairing_id) throw new Error("Backend did not return a pairing ID.");
       setPairing(data);
       setActiveModal("pair");
     } catch (err) {
-      setPairingError(err.message || "Could not generate pairing QR");
-      alert(err.message || "Could not generate pairing QR");
+      const message = err.message || "Could not generate pairing QR.";
+      setPairingError(message);
+      if (activeModal !== "pair") alert(message);
     } finally {
       setPairingLoading(false);
     }
@@ -342,12 +516,15 @@ async function handleDeviceEdit() {
 
     setReleaseNotice("");
     setRemovingDeviceId(device.id);
+
     try {
       const result = await removeDevice(device.id);
-      setReleaseNotice(`${result.name} removed. ${formatFileSize(result.released_allocation_bytes)} of shared capacity released. Stored file data at removal: 0 B.`);
+      setReleaseNotice(
+        `${result.name} removed. ${formatFileSize(result.released_allocation_bytes)} ` +
+        "of shared capacity released. Stored file data at removal: 0 B."
+      );
       await loadData();
     } catch (err) {
-      console.error("Remove device error:", err);
       alert(err.message || "Device removal failed.");
       await loadData();
     } finally {
@@ -355,147 +532,194 @@ async function handleDeviceEdit() {
     }
   }
 
-  const total = Number(storage?.total_storage) || 0;
-  const used = Number(storage?.used_storage) || 0;
-  const free = Number(storage?.free_storage) || 0;
+  if (checkingAuth) return <p>Checking PuffPress session…</p>;
 
-  const percent =
-    total > 0
-      ? Math.min(100, Math.max(0, (used / total) * 100))
-      : 0;
-  const availableStorage = devices
-  .filter(device => device.status === "online")
-  .reduce(
-    (sum, device) =>
-      sum + Math.max(0, Number(device.free_gb) || 0),
-    0
-  );
-  // Show a minimum visible fill when storage is used.
-  // Actual storage percentage remains unchanged.
-  const visualPercent =
-    used > 0 ? Math.max(percent, 3) : 0;
+  const passwordField = (
+  <div className="pp-password-field">
+    <input
+      id="owner-password"
+      type={showPassword ? "text" : "password"}
+      autoComplete={authMode === "signup" || recovery ? "new-password" : "current-password"}
+      value={password}
+      onChange={event => setPassword(event.target.value)}
+      required
+    />
 
-  const onlineDevices = devices.filter(
-    (device) =>
-      String(device.status).toLowerCase() === "online"
-  ).length;
-  if (checkingAuth) {
-  return <p>Checking PuffPress session...</p>;
-}
+    <button
+      type="button"
+      className="pp-password-eye"
+      aria-label={showPassword ? "Hide password" : "Show password"}
+      aria-controls="owner-password"
+      title={showPassword ? "Hide password" : "Show password"}
+      onClick={() => setShowPassword(value => !value)}
+    >
+      <svg
+        width="20"
+        height="20"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.7"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+        <circle cx="12" cy="12" r="3" />
+        {showPassword && <path d="M3 3l18 18" />}
+      </svg>
+    </button>
+  </div>
+);
 
-if (!authenticated) {
-  return (
-    <div className="ocean-page welcome-page">
-      <section className="welcome-card sketch-card">
-        <div className="tape" />
-        <div className="mascot">🐡</div>
-        <h1>PuffPress</h1>
-        <p className="tagline">Your Files, Your Devices, Your Cloud.</p>
+  if (recovery && accountId) {
+    return (
+      <div className="ocean-page welcome-page">
+        <section className="welcome-card sketch-card">
+          <div className="tape" />
+          <h2>Choose a new password</h2>
+          <form onSubmit={saveNewPassword}>
+            <label htmlFor="owner-password">New password</label>
+            {passwordField}
+            {authError && <p role="alert">{authError}</p>}
+            <button className="primary-btn" disabled={authBusy}>
+              {authBusy ? "Saving…" : "Save password"}
+            </button>
+          </form>
+        </section>
+      </div>
+    );
+  }
 
-        <h2>Welcome back!</h2>
-        <p>{signupMode ? "Create your account" : "Sign in to your cloud"}</p>
+  if (!accountId) {
+    const forgot = authMode === "forgot";
+    const signup = authMode === "signup";
 
-        <form onSubmit={handleOwnerLogin}>
-          <label htmlFor="account-email">Email</label>
-          <input
-            id="account-email"
-            type="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="you@example.com"
-            autoComplete="email"
-            required
-          />
-          <label htmlFor="owner-password">Password</label>
-          <input
-            id="owner-password"
-            type="password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="Enter your password"
-            required
-          />
+    return (
+      <div className="ocean-page welcome-page">
+        <section className="welcome-card sketch-card">
+          <div className="tape" />
+          <div className="mascot">🐡</div>
+          <h1>PuffPress</h1>
+          <p className="tagline">Your Files, Your Devices, Your Cloud.</p>
 
-          {loginError && <p role="alert">{loginError}</p>}
+          <h2>{forgot ? "Reset your password" : "Welcome to PuffPress"}</h2>
+          <p>
+            {forgot
+              ? "Enter your account email to receive a reset link."
+              : signup ? "Create your account" : "Sign in to your cloud"}
+          </p>
 
-          <button className="primary-btn" type="submit" disabled={authBusy}>
-            {authBusy ? "Please wait..." : signupMode ? "Create Account →" : "Sign In →"}
-          </button>
-          <button className="auth-mode-button" type="button" onClick={() => { setSignupMode(!signupMode); setLoginError(""); }}>
-            {signupMode ? "Already have an account? Sign in" : "New here? Sign up"}
-          </button>
-        </form>
-      </section>
-    </div>
-  );
-}
+          <form onSubmit={handleOwnerLogin}>
+            <label htmlFor="account-email">Email</label>
+            <input
+              id="account-email"
+              type="email"
+              value={email}
+              onChange={event => setEmail(event.target.value)}
+              placeholder="you@example.com"
+              autoComplete="email"
+              required
+            />
+
+            {!forgot && (
+              <>
+                <label htmlFor="owner-password">Password</label>
+                {passwordField}
+              </>
+            )}
+
+            {authNotice && <p role="status">{authNotice}</p>}
+            {authError && <p role="alert">{authError}</p>}
+
+            <button className="primary-btn" type="submit" disabled={authBusy}>
+              {authBusy
+                ? "Please wait…"
+                : forgot ? "Send reset link" : signup ? "Create Account →" : "Sign In →"}
+            </button>
+
+            <div className="pp-auth-links">
+  {!signup && (
+    <button
+      type="button"
+      className="auth-mode-button"
+      disabled={authBusy}
+      onClick={() => changeAuthMode(forgot ? "signin" : "forgot")}
+    >
+      {forgot ? "Back to sign in" : "Forgot password?"}
+    </button>
+  )}
+
+  {!forgot && (
+    <button
+      type="button"
+      className="auth-mode-button pp-account-link"
+      disabled={authBusy}
+      onClick={() => changeAuthMode(signup ? "signin" : "signup")}
+    >
+      {signup ? "Already have an account? Sign in" : "New here? Sign up"}
+    </button>
+  )}
+</div>
+          </form>
+        </section>
+      </div>
+    );
+  }
+
   if (!user) {
     return (
       <div className="ocean-page welcome-page">
         <section className="welcome-card sketch-card">
           <div className="tape" />
-
           <div className="mascot">🐡</div>
           <h1>PuffPress</h1>
-
-          <p className="tagline">
-            Your Files, Your Devices, Your Cloud.
-          </p>
-
+          <p className="tagline">Your Files, Your Devices, Your Cloud.</p>
           <div className="sketch-wave">﹏﹏﹏﹏﹏</div>
-
           <h2>Welcome aboard!</h2>
-          <p>Your little cloud is waiting for you.</p>
+          <p>Choose the name you’d like to see on your dashboard.</p>
 
           <form onSubmit={enterApp}>
-            <label htmlFor="username">
-              What should we call you?
-            </label>
-
+            <label htmlFor="username">What should we call you?</label>
             <input
               id="username"
               type="text"
               placeholder="Enter your name"
+              autoComplete="nickname"
               value={name}
-              onChange={(event) =>
-                setName(event.target.value)
-              }
+              onChange={event => setName(event.target.value)}
               maxLength={40}
               required
             />
-
-            <button
-              className="primary-btn"
-              type="submit"
-            >
-              Enter My PuffPress →
+            {nameError && <p role="alert">{nameError}</p>}
+            <button className="primary-btn" disabled={savingName || !name.trim()}>
+              {savingName ? "Saving…" : "Enter My PuffPress →"}
             </button>
           </form>
-
-          <p className="tiny-note">
-            This is a display-name screen,
-            not secure authentication.
-          </p>
         </section>
 
         <span className="doodle doodle-one">✧</span>
         <span className="doodle doodle-two">◌</span>
         <span className="doodle doodle-three">✳</span>
-
-        <div className="ocean-floor">
-          ﹏﹏﹏﹏﹏﹏﹏﹏
-        </div>
+        <div className="ocean-floor">﹏﹏﹏﹏﹏﹏﹏﹏</div>
       </div>
     );
   }
+
+  const total = Number(storage?.total_storage) || 0;
+  const used = Number(storage?.used_storage) || 0;
+  const free = Number(storage?.free_storage) || 0;
+  const percent = total > 0 ? Math.min(100, Math.max(0, used / total * 100)) : 0;
+  const visualPercent = used > 0 ? Math.max(percent, 3) : 0;
+  const localDevice = devices.find(
+    device => device.id === localStorage.getItem("puffpress-device-id")
+  );
 
   return (
     <div className="ocean-page dashboard">
       <aside className="notebook-sidebar">
         <div className="spiral-binding" aria-hidden="true">
-          {Array.from({ length: 7 }, (_, index) => (
-            <span key={index} />
-          ))}
+          {Array.from({ length: 7 }, (_, index) => <span key={index} />)}
         </div>
 
         <div className="sidebar-brand">
@@ -505,18 +729,14 @@ if (!authenticated) {
         </div>
 
         <nav className="sidebar-links" aria-label="Main navigation">
-          {[
-            ["home", "⌂", "Home"],
-            ["files", "▤", "My Files"],
-            ["devices", "⌁", "Devices"],
-            ["help", "♡", "Help"],
-          ].map(([page, icon, label]) => (
+          {PAGES.map(([page, icon, label]) => (
             <button
               key={page}
               type="button"
+              data-page={page}
               className={`sidebar-link ${activePage === page ? "active" : ""}`}
               aria-current={activePage === page ? "page" : undefined}
-              onClick={() => setActivePage(page)}
+              onClick={() => navigate(page)}
             >
               <span aria-hidden="true">{icon}</span>
               {label}
@@ -524,9 +744,7 @@ if (!authenticated) {
           ))}
         </nav>
 
-        <div className="sidebar-ocean" aria-hidden="true">
-          🐚 ﹏ 🪸
-        </div>
+        <div className="sidebar-ocean" aria-hidden="true">🐚 ﹏ 🪸</div>
       </aside>
 
       <header className="topbar">
@@ -539,25 +757,31 @@ if (!authenticated) {
             )}
           </div>
         </div>
+
         <div className="pp-profile-tools">
-          <DeviceConnection device={devices.find(item => item.id === localStorage.getItem("puffpress-device-id"))}
-            onPair={handleCreatePairing} pairingLoading={pairingLoading} />
-        <button
-          className="profile" aria-label={`Open profile for ${user}`}
-          type="button"
-          onClick={() => setActiveModal("profile")}
-        >
-          <span className="avatar">{user.charAt(0).toUpperCase()}</span>
-          <span className="pp-profile-name">{user}</span>
-        </button>
+          <DeviceConnection
+            device={localDevice}
+            onPair={handleCreatePairing}
+            pairingLoading={pairingLoading}
+          />
+          <button
+            className="profile"
+            aria-label={`Open profile for ${user}`}
+            type="button"
+            onClick={() => setActiveModal("profile")}
+          >
+            <span className="avatar">{user.charAt(0).toUpperCase()}</span>
+            <span className="pp-profile-name">{user}</span>
+          </button>
         </div>
       </header>
 
       <main className="dashboard-content">
         {!activeModal && <HelpBot page={activePage} />}
+
         {error && (
-          <p role="alert" style={{ color: "#b84c58" }}>
-            {error}
+          <p role="alert">
+            {error} <button type="button" onClick={loadData}>Retry</button>
           </p>
         )}
 
@@ -578,8 +802,6 @@ if (!authenticated) {
                     style={{
                       width: `${visualPercent}%`,
                       background: "#59B7D9",
-                      height: "100%",
-                      borderRadius: "999px",
                       transition: "width 0.4s ease",
                     }}
                   />
@@ -593,23 +815,27 @@ if (!authenticated) {
               <button
                 type="button"
                 className="sketch-card devices-summary"
-                onClick={() => setActivePage("devices")}
+                onClick={() => navigate("devices")}
               >
                 <span className="device-symbol">⌁</span>
                 <span>
                   <strong>Connected Devices</strong>
-                  <small>{onlineDevices} online right now</small>
+                  <small>{devices.length} paired · {online.length} online</small>
                 </span>
                 <span className="device-count">{devices.length}</span>
               </button>
             </section>
+
             <section className="bubble-section">
               <p className="section-caption">What would you like to do?</p>
               <div className="bubble-actions">
                 <button
-                  type="button"
                   className="action-bubble bubble-blue"
-                  onClick={() => setActiveModal("upload")}
+                  type="button"
+                  onClick={() => {
+                    setUploadMessage("");
+                    setActiveModal("upload");
+                  }}
                 >
                   <span className="bubble-icon">☁</span>
                   <strong>Upload</strong>
@@ -617,9 +843,9 @@ if (!authenticated) {
                 </button>
 
                 <button
-                  type="button"
                   className="action-bubble bubble-lavender"
-                  onClick={() => setActivePage("files")}
+                  type="button"
+                  onClick={() => navigate("files")}
                 >
                   <span className="bubble-icon">▱</span>
                   <strong>My Files</strong>
@@ -627,14 +853,14 @@ if (!authenticated) {
                 </button>
 
                 <button
-                  type="button"
                   className="action-bubble bubble-mint"
+                  type="button"
                   onClick={handleCreatePairing}
                   disabled={pairingLoading}
                 >
                   <span className="bubble-icon">▦</span>
                   <strong>Add Device</strong>
-                  <small>{pairingLoading ? "Generating..." : "Pair with QR"}</small>
+                  <small>{pairingLoading ? "Generating…" : "Pair with QR"}</small>
                 </button>
               </div>
             </section>
@@ -646,11 +872,20 @@ if (!authenticated) {
             <div className="tape tape-right" />
             <div className="card-heading">
               <h2>📁 My Files</h2>
-              <span className="file-count">{files.filter(file => file.status === "ready").length} files</span>
+              <span className="file-count">
+                {files.filter(file => file.status === "ready").length} files
+              </span>
             </div>
-
-            <FileList files={files} folders={folders} devices={devices} jobs={fileJobs}
-              errors={fileErrors} runJob={runFileJob} reload={loadData} formatSize={formatFileSize} />
+            <FileList
+              files={files}
+              folders={folders}
+              devices={devices}
+              jobs={fileJobs}
+              errors={fileErrors}
+              runJob={runFileJob}
+              reload={loadData}
+              formatSize={formatFileSize}
+            />
           </section>
         )}
 
@@ -659,12 +894,20 @@ if (!authenticated) {
             <div className="tape" />
             <div className="card-heading">
               <h2>⌁ My Devices</h2>
-              <span className="file-count">{onlineDevices} online / {devices.length} total</span>
+              <span className="file-count">
+                {devices.length} paired · {online.length} online
+              </span>
             </div>
-            <p style={{ color: "#688ba0" }}>
-              Priority 1 is highest. For each new upload, the highest-ranked online device with enough space keeps every part. If no single device has room, the file is split across available devices. Changing priority applies to future uploads.
+
+            <p className="device-priority-note">
+              Priority 1 is highest. For each new upload, the highest-ranked online
+              device with enough space keeps every part. If no single device has
+              room, the file is split across available devices. Changing priority
+              applies to future uploads.
             </p>
+
             {releaseNotice && <p role="status">{releaseNotice}</p>}
+
             {devices.length === 0 ? (
               <div className="empty-state">
                 <span>🐚</span>
@@ -672,99 +915,108 @@ if (!authenticated) {
               </div>
             ) : (
               <div className="device-page-list">
-                {devices.map((device) => (
-                  <div className="modal-device" key={device.id}>
-                    <span aria-hidden="true">
-                      {device.device_type === "laptop"
-                    ? "💻"
-                    : device.device_type === "phone"
-                    ? "📱"
-                    : device.device_type === "tablet"
-                    ? "📲"
-                    : "🖥️"}
-                    </span>
-                    <div>
-                      <strong>{device.name}</strong>
-                      <small>
-                        {device.status} · Shared capacity: {formatFileSize(Math.round(device.total_gb * 1024 ** 3))}
-                      </small>
-                      <small>
-                        File data stored: {formatFileSize(device.used_bytes)} · Unused allocation: {formatFileSize(Math.max(0, Math.round(device.total_gb * 1024 ** 3) - device.used_bytes))}
-                      </small>
-                    </div>
-                    <label style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                      <small>Priority</small>
-                      <select
-                        aria-label={`Priority for ${device.name}`}
-                        value={device.priority ?? 2}
-                        disabled={priorityBusy === device.id}
-                        onChange={(event) => handlePriority(device.id, event.target.value)}
+                {devices.map(device => {
+                  const capacity = Math.round(device.total_gb * 1024 ** 3);
+                  const unused = Math.max(0, capacity - device.used_bytes);
+                  const icons = { laptop: "💻", phone: "📱", tablet: "📲" };
+
+                  return (
+                    <div className="modal-device" key={device.id}>
+                      <span aria-hidden="true">{icons[device.device_type] || "🖥️"}</span>
+                      <div>
+                        <strong>{device.name}</strong>
+                        <small>
+                          {device.status} · Shared capacity: {formatFileSize(capacity)}
+                        </small>
+                        <small>
+                          File data stored: {formatFileSize(device.used_bytes)} ·
+                          {" "}Unused allocation: {formatFileSize(unused)}
+                        </small>
+                      </div>
+
+                      <label className="priority-field">
+                        <small>Priority</small>
+                        <select
+                          aria-label={`Priority for ${device.name}`}
+                          value={device.priority ?? 2}
+                          disabled={priorityBusy === device.id}
+                          onChange={event => handlePriority(device.id, event.target.value)}
+                        >
+                          {[1, 2, 3, 4, 5].map(level => (
+                            <option key={level} value={level}>
+                              {level === 1 ? "1 · Highest" : level === 5 ? "5 · Lowest" : level}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+
+                      <button
+                        type="button"
+                        className="icon-button"
+                        title="Edit device"
+                        aria-label={`Edit ${device.name}`}
+                        onClick={() => openDeviceEdit(device)}
                       >
-                        {[1, 2, 3, 4, 5].map((n) => (
-                          <option key={n} value={n}>{n === 1 ? "1 · Highest" : n === 5 ? "5 · Lowest" : n}</option>
-                        ))}
-                      </select>
-                    </label>
-                    <button
-                    type="button"
-                    className="icon-button"
-                    title="Edit device"
-                    aria-label={`Edit ${device.name}`}
-                    onClick={() => openDeviceEdit(device)}
-                    >
-                    ✎
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-button delete-button device-remove-button"
-                      title={`Remove ${device.name}`}
-                      aria-label={`Remove ${device.name}`}
-                      disabled={removingDeviceId !== null}
-                      onClick={() => handleRemoveDevice(device)}
-                    >
-                      {removingDeviceId === device.id ? "…" : "×"}
-                    </button>
-                  </div>
-                ))}
+                        ✎
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button delete-button device-remove-button"
+                        title={`Remove ${device.name}`}
+                        aria-label={`Remove ${device.name}`}
+                        disabled={removingDeviceId !== null}
+                        onClick={() => handleRemoveDevice(device)}
+                      >
+                        {removingDeviceId === device.id ? "…" : "×"}
+                      </button>
+                    </div>
+                  );
+                })}
               </div>
             )}
           </section>
         )}
 
         {activePage === "help" && (
-          <section className="sketch-card files-card help-page">
-            <h2>How PuffPress works</h2>
-            <ol className="pp-help-steps">
-              <li><i aria-hidden="true">📱 ▦</i><strong>Pair a device</strong><small>Open Add Device and scan the QR code on the device sharing space.</small></li>
-              <li><i aria-hidden="true">🟢 💻</i><strong>Switch ON</strong><small>Use the switch beside your name on the paired device. Keep its connected tab open.</small></li>
-              <li><i aria-hidden="true">📄 → 💻</i><strong>Upload a file</strong><small>PuffPress splits it into parts and saves them on your connected devices.</small></li>
+          <section className="pp-help-article" aria-labelledby="help-title">
+            <h2 id="help-title">What is PuffPress?</h2>
+            <p>
+              PuffPress lets you store files using spare space on your own devices.
+              For example, upload a photo from your phone and store it on your
+              connected laptop.
+            </p>
+            <h3>Getting started</h3>
+            <ol>
+              {GUIDE_STEPS.map(({ title, text, clip }) => (
+                <li key={title}>
+                  <strong>{title}</strong>
+                  <p>{text}</p>
+                  {clip && (
+                    <details>
+                      <summary>Watch clip</summary>
+                      <video controls preload="none" aria-label={title} src={clip} />
+                    </details>
+                  )}
+                </li>
+              ))}
             </ol>
-            <details><summary>How do I get my file back?</summary><p>Open My Files and choose Download. Devices holding the required parts must be online.</p></details>
-            <details><summary>What happens when I switch OFF?</summary><p>This tab stops sharing storage. Its saved parts stay in this browser until deleted. Clearing site data can erase them.</p></details>
-            <details><summary>How do I remove a device?</summary><p>Open Devices. You can remove a device once it no longer holds file parts.</p></details>
           </section>
         )}
 
         <div className="bottom-doodles" aria-hidden="true">
-          <span>﹏﹏﹏</span>
-          <span>🐚 ◌ ✧ 🪸</span>
-          <span>﹏﹏﹏</span>
+          <span>﹏﹏﹏</span><span>🐚 ◌ ✧ 🪸</span><span>﹏﹏﹏</span>
         </div>
       </main>
 
       <nav className="mobile-bottom-nav" aria-label="Mobile navigation">
-        {[
-          ["home", "⌂", "Home"],
-          ["files", "▤", "My Files"],
-          ["devices", "⌁", "Devices"],
-          ["help", "♡", "Help"],
-        ].map(([page, icon, label]) => (
+        {PAGES.map(([page, icon, label]) => (
           <button
             key={page}
             type="button"
+            data-page={page}
             className={activePage === page ? "active" : ""}
             aria-current={activePage === page ? "page" : undefined}
-            onClick={() => setActivePage(page)}
+            onClick={() => navigate(page)}
           >
             <span aria-hidden="true">{icon}</span>
             <small>{label}</small>
@@ -772,199 +1024,207 @@ if (!authenticated) {
         ))}
       </nav>
 
+      {guide && !activeModal && activePage !== "help" && (
+        <aside className="pp-guide-tip" aria-label="Getting started">
+          <strong>{guide === "first" ? "Welcome to PuffPress" : "Welcome back"}</strong>
+          <p>Open Help for a quick walkthrough of pairing, uploading, and downloading.</p>
+          <button className="primary-btn" type="button" onClick={() => navigate("help")}>
+            Open guide
+          </button>
+          <button
+          type="button"
+          className="pp-guide-dismiss"
+        onClick={() => setGuide(null)}
+      >
+          Dismiss
+        </button>
+        </aside>
+      )}
+
       {activeModal && (
-        <div
-          className="modal-backdrop"
-          onClick={() => setActiveModal(null)}
-        >
+        <div className="modal-backdrop" onClick={() => setActiveModal(null)}>
           <section
             className="sketch-card modal-card"
             role="dialog"
             aria-modal="true"
             aria-label="PuffPress dialog"
-            onClick={(event) =>
-              event.stopPropagation()
-            }
+            onClick={event => event.stopPropagation()}
           >
             <button
               className="modal-close"
-              onClick={() =>
-                setActiveModal(null)
-              }
+              type="button"
+              onClick={() => setActiveModal(null)}
               aria-label="Close"
             >
               ×
             </button>
-
             <div className="tape" />
 
             {activeModal === "upload" && (
               <>
                 <h2>☁ Upload a File</h2>
-                <p>
-                  Add something to your little cloud.
-                </p>
+                <p>Add something to your little cloud.</p>
+
+                {error ? (
+                  <p role="alert">
+                    Could not refresh storage.{" "}
+                    <button type="button" onClick={loadData}>Retry</button>
+                  </p>
+                ) : !online.length && storage ? (
+                  <p role="status">
+                    Connect a storage device before uploading.{" "}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActiveModal(null);
+                        navigate(devices.length ? "devices" : "home");
+                      }}
+                    >
+                      Manage devices
+                    </button>
+                  </p>
+                ) : null}
+
+                {uploadMessage && <p role="alert">{uploadMessage}</p>}
 
                 <label className="upload-zone">
                   <span>☁ ↑</span>
-
-                  <strong>
-                    {selectedFile
-                      ? selectedFile.name
-                      : "Choose your file"}
-                  </strong>
-
-                  <small>
-                    Available storage: {formatStorage(availableStorage)}
-                  </small>
+                  <strong>{selectedFile ? selectedFile.name : "Choose your file"}</strong>
+                  <small>Available storage: {formatStorage(availableStorage)}</small>
                   <small>Upload limit: {formatStorage(availableStorage)} remaining on online devices</small>
                   <input
                     type="file"
                     ref={inputRef}
-                    onChange={(event) =>
-                      setSelectedFile(
-                        event.target.files?.[0] ||
-                          null
-                      )
-                    }
+                    onChange={event => setSelectedFile(event.target.files?.[0] || null)}
                   />
                 </label>
 
                 <button
+                  type="button"
                   className="primary-btn"
                   onClick={handleUpload}
-                  disabled={isUploading}
+                  disabled={isUploading || !online.length || Boolean(error)}
                 >
-                  {isUploading
-                    ? "Uploading..."
-                    : "Upload File"}
+                  {isUploading ? "Uploading…" : "Upload File"}
                 </button>
               </>
             )}
+
             {activeModal === "editDevice" && (
-  <div className="edit-device-fields">
-    <h2>✎ Edit Device</h2>
+              <div className="edit-device-fields">
+                <h2>✎ Edit Device</h2>
+                <label htmlFor="edit-device-name">Device Name</label>
+                <input
+                  id="edit-device-name"
+                  type="text"
+                  value={editName}
+                  maxLength={50}
+                  onChange={event => setEditName(event.target.value)}
+                />
+                <label htmlFor="edit-limit">Shared storage limit (MB)</label>
+<div className="pp-limit-field">
+  <input
+    id="edit-limit"
+    type="number"
+    min="0"
+    step="any"
+    inputMode="decimal"
+    value={editLimit}
+    onChange={event => setEditLimit(event.target.value)}
+  />
 
-    <label htmlFor="edit-device-name">Device Name</label>
-    <input id="edit-device-name"
-      type="text"
-      value={editName}
-      maxLength={50}
-      onChange={(e) => setEditName(e.target.value)}
-    />
-
-    <label htmlFor="edit-device-type">Device Type</label>
-    <select id="edit-device-type"
-      value={editType}
-      onChange={(e) => setEditType(e.target.value)}
-    >
-      <option value="laptop">Laptop / PC</option>
-      <option value="phone">Phone</option>
-      <option value="tablet">Tablet</option>
-    </select>
-
-    <button className="primary-btn"
+  <div className="pp-limit-arrows">
+    <button
       type="button"
-      disabled={editBusy || !editName.trim()}
-      onClick={handleDeviceEdit}
+      aria-label="Increase limit by 1 MB"
+      onClick={() => setEditLimit(value => String(Number(value) + 1))}
     >
-      {editBusy ? "Saving..." : "Save Changes"}
+      ▴
+    </button>
+    <button
+      type="button"
+      aria-label="Decrease limit by 1 MB"
+      disabled={Number(editLimit) <= 1}
+      onClick={() => setEditLimit(value => String(Number(value) - 1))}
+    >
+      ▾
     </button>
   </div>
-)}
+</div>
+<small>
+  Currently used: {formatFileSize(editingDevice?.used_bytes)}
+</small>
+                <label htmlFor="edit-device-type">Device Type</label>
+                <select
+                  id="edit-device-type"
+                  value={editType}
+                  onChange={event => setEditType(event.target.value)}
+                >
+                  <option value="laptop">Laptop / PC</option>
+                  <option value="phone">Phone</option>
+                  <option value="tablet">Tablet</option>
+                </select>
+
+                <button
+                  type="button"
+                  className="primary-btn"
+                  disabled={editBusy || !editName.trim()}
+                  onClick={handleDeviceEdit}
+                >
+                  {editBusy ? "Saving…" : "Save Changes"}
+                </button>
+              </div>
+            )}
 
             {activeModal === "pair" && (
               <>
                 <h2>🐡 Pair a Device</h2>
+                <p>Scan the QR code on another device or open the pairing page on this device.</p>
 
-                <p>
-                  Scan the QR code on another device or open the pairing page on this device.
-                </p>
+                {pairing?.pairing_id && (
+                  <div className="pp-pair-preview">
+                    {pairing.qr_image ? (
+                      <img
+                        src={pairing.qr_image}
+                        alt="Device pairing QR"
+                        onLoad={() => setQrFailed(false)}
+                        onError={() => setQrFailed(true)}
+                      />
+                    ) : (
+                      <p role="alert">QR image missing from backend response.</p>
+                    )}
+                    {qrFailed && <p role="alert">QR image failed to load.</p>}
 
-{pairing?.pairing_id && (
-  <div style={{ textAlign: "center", margin: "16px auto" }}>
-    {pairing.qr_image ? (
-      <img
-        src={pairing.qr_image}
-        alt="Device pairing QR"
-        onLoad={() => setQrFailed(false)}
-        onError={() => setQrFailed(true)}
-        style={{
-          width: 210,
-          height: 210,
-          display: "block",
-          margin: "0 auto",
-          background: "white",
-          padding: 10,
-          borderRadius: 14,
-        }}
-      />
-    ) : (
-      <p role="alert" style={{ color: "#b84c58" }}>
-        QR image missing from backend response.
-      </p>
-    )}
+                    <PairCode key={pairing.pairing_id} code={pairing.passcode} />
+                    <a
+                      href={`/pair.html#pairing_id=${encodeURIComponent(pairing.pairing_id)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      Pair This Device
+                    </a>
+                  </div>
+                )}
 
-    {qrFailed && (
-      <p role="alert" style={{ color: "#b84c58" }}>
-        QR image failed to load.
-      </p>
-    )}
-
-    <PairCode key={pairing.pairing_id} code={pairing.passcode} />
-    <a
-      href={`/pair.html#pairing_id=${encodeURIComponent(pairing.pairing_id)}`}
-      target="_blank"
-      rel="noopener noreferrer"
-      style={{
-        display: "block",
-        marginTop: 16,
-        color: "#6366f1",
-        textDecoration: "underline",
-        fontWeight: 600,
-      }}
-    >
-    Pair This Device
-    </a>
-  </div>
-)}
-
-                <p>
-                  Code expires after 5 minutes.
-                </p>
-
+                <p>Code expires after 5 minutes.</p>
                 <button
+                  type="button"
                   className="primary-btn"
                   onClick={handleCreatePairing}
                   disabled={pairingLoading}
                 >
-                  {pairingLoading
-                    ? "Generating..."
-                    : "Generate New Code"}
+                  {pairingLoading ? "Generating…" : "Generate New Code"}
                 </button>
-
-                {pairingError && (
-                  <p role="alert">
-                    {pairingError}
-                  </p>
-                )}
+                {pairingError && <p role="alert">{pairingError}</p>}
               </>
             )}
 
             {activeModal === "profile" && (
               <>
                 <div className="mascot">🐡</div>
-
                 <h2>Hello, {user}!</h2>
-
-                <p>
-                  Welcome to your little cloud.
-                </p>
-
-                <button
-                  className="primary-btn"
-                  onClick={logout}
-                >
+                <p>Welcome to your little cloud.</p>
+                <button type="button" className="primary-btn" onClick={logout}>
                   Leave Dashboard
                 </button>
               </>

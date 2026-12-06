@@ -23,3 +23,9 @@
 .pp-path span {color:#416579}
 .pp-files .pp-folder-grid article:focus-within {border-color:#709db4}
 .pp-floating .pp-fish {line-height:1}
+.pp-floating .pp-chat-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #fffdf5;
+}

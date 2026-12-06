@@ -201,10 +201,20 @@
         const { action, chunk_id, data } = message;
         let result;
 
-        if (action === "STORE") {
-          if (typeof data !== "string") {
-            throw new Error("Invalid chunk data");
-          }
+        if (action === "SPACE") {
+  const estimate = await navigator.storage.estimate();
+
+  if (
+    !Number.isFinite(estimate.quota) ||
+    !Number.isFinite(estimate.usage)
+  ) {
+    throw new Error("Storage estimate unavailable");
+  }
+
+  result = {
+    free_bytes: Math.max(0, estimate.quota - estimate.usage),
+  };
+} else if (action === "STORE") {
 
           await saveChunk(chunk_id, data);
           result = { status: "stored" };

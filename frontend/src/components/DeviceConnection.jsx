@@ -48,8 +48,6 @@ export default function DeviceConnection({device, onPair, pairingLoading}) {
     }
 
     setPopupDevice(guideKey);
-    const timer = window.setTimeout(() => setPopupDevice(null), 4000);
-    return () => window.clearTimeout(timer);
     }, [canReconnect, guideKey]);
 
   let reminder = "";
@@ -86,7 +84,23 @@ export default function DeviceConnection({device, onPair, pairingLoading}) {
       <p id={helpId}>Connect your device here. Turn this switch on to share storage, or off to disconnect.</p>
       <button type="button" onClick={dismissGuide}>Got it</button>
     </div>}
-    {reminder && <p className="pp-switch-reminder" role="status" id={helpId}>{reminder}</p>}
+    {reminder && (
+  <div className="pp-switch-guide">
+    <p role="status" id={helpId}>{reminder}</p>
+
+    {canReconnect && (
+      <button
+        type="button"
+        onClick={() => {
+          setPopupDevice(null);
+          switchRef.current?.focus();
+        }}
+      >
+        Dismiss
+      </button>
+    )}
+  </div>
+)}
     {running && <iframe hidden ref={frame} src="/device.html" title="Device connection" />}
   </div>;
 }

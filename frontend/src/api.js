@@ -278,16 +278,17 @@ export async function downloadFile(fileId, onProgress) {
   }
   return new Blob(chunks, {type: res.headers.get("content-type") || "application/octet-stream"});
 }
-export const updateDeviceDetails = (id, name, deviceType) =>
+export const updateDeviceDetails = (id, name, deviceType, totalGb) =>
   apiFetch(`/devices/${encodeURIComponent(id)}/details`, {
     method: "PATCH",
     headers: {
-      "Content-Type": "application/json"
+      "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      name: name,
-      device_type: deviceType
-    })
+      name,
+      device_type: deviceType,
+      total_gb: totalGb,
+    }),
   });
 export const createFolder = (name) => apiFetch("/folders", {
   method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({name})
@@ -303,3 +304,11 @@ export const renameFolder = (id, name) => apiFetch(`/folders/${encodeURIComponen
   method: "PATCH", headers: {"Content-Type": "application/json"}, body: JSON.stringify({name})
 });
 export const deleteFolder = id => apiFetch(`/folders/${encodeURIComponent(id)}`, {method: "DELETE"});
+export function askPuffy(messages, signal) {
+  return apiFetch("/help/chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ messages }),
+    signal,
+  });
+}

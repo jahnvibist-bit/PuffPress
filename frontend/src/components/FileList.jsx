@@ -4,6 +4,19 @@ import {createFolder, moveFile} from "../api.js";
 import "./FileList.css";
 import "./FileViews.css";
 
+function availability(locations, devices) {
+  if (!locations?.length) return "Storage location unavailable.";
+  const online = new Set(devices.filter(d => d.status === "online").map(d => d.id));
+  const live = locations.filter(loc => online.has(loc.device_id));
+  const parts = new Set(live.flatMap(loc => loc.part_ids?.split(",") || []));
+  if (live.some(loc => loc.parts === loc.total_parts) || parts.size === locations[0].total_parts)
+    return "Ready to download";
+  if (live.length && locations.some(loc => !loc.part_ids)) return "Check device status before downloading.";
+  const needed = locations.filter(loc => !online.has(loc.device_id) &&
+    (!loc.part_ids || loc.part_ids.split(",").some(part => !parts.has(part))));
+  return "Reconnect storage for the missing parts: " + needed.map(loc => loc.name).join(", ");
+}
+
 export default function FileList({files, folders, devices, jobs, errors, runJob, reload, formatSize}) {
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState("all");
@@ -83,6 +96,7 @@ export default function FileList({files, folders, devices, jobs, errors, runJob,
           <small>{formatSize(file.original_bytes ?? file.size)}{file.original_bytes == null ? " stored" : ""} · {
             file.uploaded_at ? new Date(file.uploaded_at).toLocaleDateString(undefined,
               {year:"numeric",month:"short",day:"numeric"}) : "Upload date unavailable"}</small>
+          {!trash && <small>{availability(file.locations, devices)}</small>}
           {file.locations?.length > 0 && <details className="file-locations">
             <summary>Where is this file stored?</summary><ul>
               {file.locations.map(loc => <li key={loc.device_id}><strong>{loc.name}</strong>
