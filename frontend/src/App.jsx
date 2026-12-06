@@ -920,10 +920,8 @@ function App() {
             </div>
 
             <p className="device-priority-note">
-              Priority 1 is highest. For each new upload, the highest-ranked online
-              device with enough space keeps every part. If no single device has
-              room, the file is split across available devices. Changing priority
-              applies to future uploads.
+              Lower numbers go first for new uploads. Choose 1 to make a device your first choice.
+              PuffPress tries online devices with enough shared space.
             </p>
 
             {releaseNotice && <p role="status">{releaseNotice}</p>}
@@ -945,6 +943,9 @@ function App() {
                       <span aria-hidden="true">{icons[device.device_type] || "🖥️"}</span>
                       <div>
                         <strong>{device.name}</strong>
+                        <small className="saved-device-priority">
+                          {Number(device.priority) === 1 ? "★ First choice" : "Upload priority " + (device.priority ?? 3)}
+                        </small>
                         <small>
                           {device.status} · Shared capacity: {formatFileSize(capacity)}
                         </small>
@@ -955,12 +956,12 @@ function App() {
                       </div>
 
                       <label className="priority-field">
-                        <small>Priority</small>
+                        <small>Edit priority</small>
                         <select
                           aria-label={`Priority for ${device.name}`}
-                          value={device.priority ?? 2}
-                          disabled={priorityBusy === device.id}
-                          onChange={event => handlePriority(device.id, event.target.value)}
+                          value={device.priority ?? 3}
+                          disabled={Boolean(priorityBusy)}
+                          onChange={event => handlePriority(device.id, event.target.value, event.target.value === "1")}
                         >
                           {[1, 2, 3, 4, 5].map(level => (
                             <option key={level} value={level}>

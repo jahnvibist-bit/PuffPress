@@ -1144,3 +1144,5 @@ html { scrollbar-color: #8dc9df #eaf8ff; scrollbar-width: thin; }
 .upload-preference-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
 .upload-preference-actions button { max-width: 100%; overflow-wrap: anywhere; }
 .upload-preference-later { background: transparent; border: 0; color: #22536b; text-decoration: underline; cursor: pointer; padding: .5rem; }
+
+.device-page-list .modal-device .saved-device-priority { display: block; width: fit-content; margin: .25rem 0; padding: .12rem .5rem; border-radius: .5rem; color: #16455f; background: #d3edfa; font-weight: 700; }
