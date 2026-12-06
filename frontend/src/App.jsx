@@ -35,17 +35,22 @@ const GUIDE_STEPS = [
   {
     title: "Set up a device",
     text: "On Home, choose Add Device. Scan the code on the device sharing storage, give it a name, choose a storage limit, and connect it from its dashboard.",
-    clip: import.meta.env.VITE_DEMO_SETUP_URL,
+    clip: import.meta.env.VITE_DEMO_SETUP_URL || "/demos/01-device-setup.mp4",
   },
   {
     title: "Upload and find a file",
     text: "Choose Upload on Home. In My Files, open “Where is this file stored?” to see which devices hold your file.",
-    clip: import.meta.env.VITE_DEMO_UPLOAD_URL,
+    clip: import.meta.env.VITE_DEMO_UPLOAD_URL || "/demos/02-upload-and-find.mp4",
   },
   {
     title: "Reconnect and download",
     text: "If a device holding the parts you need is offline, open its dashboard and use the switch beside your name. Then return to My Files and choose Download.",
-    clip: import.meta.env.VITE_DEMO_RECONNECT_URL,
+    clip: import.meta.env.VITE_DEMO_RECONNECT_URL || "/demos/03-reconnect-and-download.mp4",
+  },
+  {
+    title: "Edit priority and shared space",
+    text: "In Devices, choose priority 1 to use a device first for new uploads. Select the pencil, enter the shared storage limit in MB, and save.",
+    clip: "/demos/04-priority-and-space.mp4",
   },
 ];
 
