@@ -115,6 +115,12 @@ function App() {
   const [pairingError, setPairingError] = useState("");
   const [qrFailed, setQrFailed] = useState(false);
 
+  const promptKey = "puffpress-priority-prompt:" + accountId;
+  const [dismissedPriority, setDismissedPriority] = useState(null);
+  function dismissPriority() {
+    setDismissedPriority(promptKey);
+    localStorage.setItem(promptKey, "seen");
+  }
   const [priorityBusy, setPriorityBusy] = useState(null);
   const [editingDevice, setEditingDevice] = useState(null);
   const [editName, setEditName] = useState("");
@@ -397,10 +403,11 @@ function App() {
     }
   }
 
-  async function handlePriority(deviceId, priority) {
+  async function handlePriority(deviceId, priority, preferred = false) {
     setPriorityBusy(deviceId);
     try {
-      await setDevicePriority(deviceId, Number(priority));
+      await setDevicePriority(deviceId, Number(priority), preferred);
+      if (preferred) dismissPriority();
       await loadData();
     } catch (err) {
       alert(err.message || "Could not update priority.");
@@ -777,6 +784,13 @@ function App() {
       </header>
 
       <main className="dashboard-content">
+        {accountId && devices.length >= 2 && dismissedPriority !== promptKey &&
+          !localStorage.getItem(promptKey) && <section aria-label="Upload preference">
+            <p>Which device should PuffPress use first for new uploads?</p>
+            {devices.map(device => <button key={device.id} disabled={Boolean(priorityBusy)}
+              onClick={() => handlePriority(device.id, 1, true)}>{device.name}</button>)}
+            <button disabled={Boolean(priorityBusy)} onClick={dismissPriority}>Decide later</button>
+          </section>}
         {!activeModal && <HelpBot page={activePage} />}
 
         {error && (

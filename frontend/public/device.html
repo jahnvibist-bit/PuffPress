@@ -196,6 +196,10 @@
 
       try {
         message = JSON.parse(event.data);
+        if (message.action === "PING") {
+          activeSocket.send(JSON.stringify({action: "PONG"}));
+          return;
+        }
         requestId = message.request_id;
 
         const { action, chunk_id, data } = message;
@@ -268,7 +272,7 @@
       );
 
       setStatus(
-        "Disconnected",
+        "Reconnecting…",
         "#cc694e",
         `Retrying connection in ${Math.ceil(delay / 1000)} seconds...`
       );
@@ -279,7 +283,9 @@
       }, delay);
     }
 
+    let ownsConnection = false;
     function connectDevice() {
+      if (!ownsConnection || !navigator.onLine) return;
       if (!deviceId || !token) {
         setStatus(
           "Pairing required",
@@ -379,6 +385,7 @@
         // A server-side rejection before the WebSocket
         // handshake may appear as code 1006 in browsers.
         if (!wasConnected && event.code === 1006) {
+          scheduleReconnect();
           retryBtn.hidden = false;
           setStatus(
             "Connection rejected or unavailable",
@@ -399,6 +406,14 @@
       connectDevice();
     });
 
+    window.addEventListener("offline", () => {
+      if (!ownsConnection) return;
+      const previous = socket;
+      socket = null;
+      previous?.close();
+      setStatus("Reconnecting…", "#c58b20", "Waiting for network.");
+    });
+
     window.addEventListener("online", () => {
       if (!authenticationRejected) {
         if (reconnectTimer) {
@@ -417,7 +432,25 @@
       }
     });
 
-    connectDevice();
+    if (navigator.locks && deviceId) {
+      const key = "puffpress-device:" + deviceId;
+      navigator.locks.request(key, {ifAvailable: true}, async lock => {
+        if (!lock) {
+          setStatus("Another tab is sharing", "#c58b20", "You can keep using this dashboard.");
+          return;
+        }
+        ownsConnection = true;
+        connectDevice();
+        await new Promise(resolve => window.addEventListener("pagehide", () => {
+          ownsConnection = false;
+          socket?.close();
+          resolve();
+        }, {once: true}));
+      });
+    } else {
+      ownsConnection = true;
+      connectDevice();
+    }
   </script>
 </body>
 </html>

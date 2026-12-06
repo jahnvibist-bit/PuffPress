@@ -229,7 +229,7 @@ export const removeDevice = (id) =>
     method: "DELETE",
   });
 
-export const setDevicePriority = (id, priority) =>
+export const setDevicePriority = (id, priority, preferred = false) =>
   apiFetch(
     `/devices/${encodeURIComponent(id)}/priority`,
     {
@@ -237,7 +237,7 @@ export const setDevicePriority = (id, priority) =>
       headers: {
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ priority }),
+      body: JSON.stringify({ priority, preferred }),
     }
   );
 

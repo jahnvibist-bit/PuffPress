@@ -1722,7 +1722,7 @@ def init_database():
                 "ALTER TABLE devices ADD COLUMN device_type TEXT NOT NULL DEFAULT 'unknown'"
             )
         file_columns = {row["name"] for row in conn.execute("PRAGMA table_info(files)")}
-        for column, kind in (("uploaded_at", "TEXT"), ("deleted_at", "TEXT"), ("original_bytes", "INTEGER"), ("folder_id", "TEXT")):
+        for column, kind in (("uploaded_at", "TEXT"), ("deleted_at", "TEXT"), ("original_bytes", "INTEGER"), ("sha256", "TEXT"), ("folder_id", "TEXT")):
             if column not in file_columns:
                 conn.execute(f"ALTER TABLE files ADD COLUMN {column} {kind}")
         conn.execute("""
@@ -2588,18 +2588,20 @@ active_uploads = set()
 
 
 def compress_allocated_file(source, target, quota):
+    digest = hashlib.sha256()
     original_size = 0
     compressor = zlib.compressobj()
     while True:
         block = source.read(CHUNK_SIZE)
         if not block:
             break
+        digest.update(block)
         original_size += len(block)
         if original_size > quota:
             raise HTTPException(413, "File exceeds the remaining shared space.")
         target.write(compressor.compress(block))
     target.write(compressor.flush())
-    return original_size, target.tell()
+    return original_size, target.tell(), digest.hexdigest()
 
 
 
@@ -2618,14 +2620,14 @@ async def upload_file(file: UploadFile = File(...), user_id: str = Depends(requi
         if file.size is not None and file.size > quota:
             raise HTTPException(413, "File exceeds the remaining shared space.")
         with TemporaryFile() as compressed:
-            original_size, compressed_size = await asyncio.to_thread(
+            original_size, compressed_size, digest = await asyncio.to_thread(
                 compress_allocated_file, file.file, compressed, quota)
-            return await store_allocated_file(file, user_id, nodes, compressed, original_size, compressed_size)
+            return await store_allocated_file(file, user_id, nodes, compressed, original_size, compressed_size, digest)
     finally:
         active_uploads.discard(user_id)
 
 
-async def store_allocated_file(file, user_id, nodes, compressed, original_size, compressed_size):
+async def store_allocated_file(file, user_id, nodes, compressed, original_size, compressed_size, digest):
     chunks = [range(start, min(start + CHUNK_SIZE, compressed_size))
               for start in range(0, compressed_size, CHUNK_SIZE)]
     placements = plan_chunk_storage(nodes, chunks)
@@ -2673,15 +2675,15 @@ async def store_allocated_file(file, user_id, nodes, compressed, original_size, 
                     raise HTTPException(507, "Device capacity changed during upload. Retry.")
             conn.execute("""
                 INSERT INTO files (
-                    id, name, size, path, status, user_id, original_bytes, uploaded_at
+                    id, name, size, path, status, user_id, original_bytes, sha256, uploaded_at
                 )
-                VALUES (?, ?, ?, ?, 'ready', ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ','now'))
+                VALUES (?, ?, ?, ?, 'ready', ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%SZ','now'))
             """, (
                 file_id,
                 file.filename,
                 compressed_size,
                 None,
-                user_id, original_size,
+                user_id, original_size, digest,
             ))
 
             for index, node, chunk, replica_of in placements:
@@ -2963,6 +2965,10 @@ async def read_file_chunks(file_id, user_id):
             detail="File reconstruction failed",
         ) from error
 
+    if ((file_row["original_bytes"] is not None and len(original_data) != file_row["original_bytes"])
+            or (file_row["sha256"] and hashlib.sha256(original_data).hexdigest() != file_row["sha256"])):
+        raise HTTPException(409, "File verification failed. Please retry.")
+
     # Safe filename for Content-Disposition.
     original_name = (
         Path(file_row["name"] or "download.bin").name
@@ -3161,6 +3167,7 @@ class DeviceUpdateRequest(BaseModel):
     device_type: str
     total_gb: float | None = Field(default=None, gt=0, allow_inf_nan=False)
 class PriorityUpdate(BaseModel):
+    preferred: bool = False
     priority: int = Field(ge=1, le=5)
 
 
@@ -3173,6 +3180,9 @@ def update_device_priority(device_id: str, data: PriorityUpdate, user_id: str = 
         )
         if cursor.rowcount != 1:
             raise HTTPException(status_code=404, detail="Device not found")
+        if data.preferred and data.priority == 1:
+            conn.execute("UPDATE devices SET priority = 2 WHERE user_id = ? AND id != ? AND priority = 1",
+                         (user_id, device_id))
     return {"message": "Priority updated", "priority": data.priority}
 @app.patch("/devices/{device_id}/details")
 async def update_device_details(

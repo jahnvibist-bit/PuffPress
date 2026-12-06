@@ -124,7 +124,18 @@ async def device_socket(websocket: WebSocket, device_id: str):
 
     try:
         while True:
-            message = await websocket.receive_json()
+            try:
+                message = await asyncio.wait_for(websocket.receive_json(), timeout=8)
+            except asyncio.TimeoutError:
+                await websocket.send_json({"action": "PING"})
+                try:
+                    message = await asyncio.wait_for(websocket.receive_json(), timeout=8)
+                except asyncio.TimeoutError:
+                    if connected_devices.get(device_id) is websocket:
+                        connected_devices.pop(device_id)
+                        fail_pending(device_id, "Device went offline")
+                    await websocket.close(code=1001)
+                    break
 
             if not verify_device_token(device_id, token):
                 await websocket.close(code=1008)

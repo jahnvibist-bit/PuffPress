@@ -4,11 +4,11 @@ import "./DeviceConnectionGuide.css";
 
 export default function DeviceConnection({device, onPair, pairingLoading}) {
   const frame = useRef(null);
-  const [activeId, setActiveId] = useState(null);
+  const [activeId, setActiveId] = useState(() => sessionStorage.getItem("puffpress-sharing-device"));
   const [status, setStatus] = useState("");
   const paired = Boolean(device && localStorage.getItem("puffpress-device-token"));
   const running = paired && activeId === device.id;
-  const elsewhere = paired && !running && device.status === "online";
+  const elsewhere = running && status === "Another tab is sharing";
   const connected = elsewhere || (running && status.startsWith("Connected!"));
   const connecting = running && status === "Connecting…";
   const hint = !paired ? "Pair this device" : elsewhere ? "Connected in another tab. Disconnect there." :
@@ -70,15 +70,17 @@ export default function DeviceConnection({device, onPair, pairingLoading}) {
   function toggle() {
     if (!paired) return onPair();
     setStatus("Connecting…");
+    if (running) sessionStorage.removeItem("puffpress-sharing-device");
+    else sessionStorage.setItem("puffpress-sharing-device", device.id);
     setActiveId(running ? null : device.id);
   }
   return <div className="pp-switch-guide-wrap">
     <button ref={switchRef} aria-describedby={showGuide || reminder ? helpId : undefined}
       type="button" className="pp-mini-switch" role="switch"
       aria-label={"This device connection. " + hint} title={hint} aria-checked={connected}
-      disabled={elsewhere || pairingLoading} onClick={toggle}>
+      disabled={pairingLoading} onClick={toggle}>
       <span className="pp-mini-dot" aria-hidden="true" />
-      {connected ? "Connected" : connecting ? "Connecting…" : "Disconnected"}
+      {connected ? "Connected" : running && status === "Reconnecting…" ? status : connecting ? "Connecting…" : "Disconnected"}
     </button>
     {showGuide && <div className="pp-switch-guide">
       <p id={helpId}>Connect your device here. Turn this switch on to share storage, or off to disconnect.</p>
