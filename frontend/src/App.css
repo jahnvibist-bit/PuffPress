@@ -1158,22 +1158,28 @@ html { scrollbar-color: #8dc9df #eaf8ff; scrollbar-width: thin; }
 .sea b{color:#0879ba}
 .sea p{margin:14px auto 26px;max-width:92%;color:#214e6c;font:500 clamp(15px,2.2vw,18px)/1.5 system-ui}
 .sea button{display:block;border:0;padding:0;margin:auto;cursor:pointer;background:none;color:inherit;font:inherit;box-shadow:none;opacity:1}
+.sea .sail{background:#116da8;border:2px solid #134d76;box-shadow:0 5px #134d76,inset 0 2px #ffffff52;color:white;padding:13px 29px;border-radius:40px;font-weight:bold;font-size:17px}
+.sea .sail:hover{background:#0e82bd;transform:translateY(-2px)}
 .sea .pass{margin-top:16px;padding:9px 20px;font-size:14px;text-decoration:underline;text-underline-offset:4px}
 .sea .track{height:clamp(103px,24vw,152px);position:relative;width:92%;margin:auto;display:flex;align-items:center}
+.sea .route{width:78%;margin:auto;border-top:3px dashed #539ec5}
+.sea .puff,.sea .dock{position:absolute;width:31%;touch-action:none;user-select:none;filter:drop-shadow(0 8px 0 #1979ac1a)}
 .sea svg{display:block;width:100%;pointer-events:none}
+.sea .dock{right:0;width:27%}
 .sea .puff{left:0;transition:left .75s cubic-bezier(.4,0,.22,1);cursor:grab}
 .sea .puff svg{animation:bobPP 2s ease-in-out infinite alternate}
+.sea .puff span{position:absolute;right:10%;bottom:2%;background:white;border:2px solid #194667;border-radius:6px;padding:0 5px;font-size:22px;transform:rotate(-10deg)}
 @keyframes bobPP{to{transform:translateY(-7px) rotate(-4deg)}}
+.sea.sent .puff{left:69%;pointer-events:none}
+.sea.sent .puff span{opacity:0;transition:opacity .25s .5s}
+.sea.sent .dock{transform:translateY(-60%);transition:.4s .3s}
 .sea:not(.intro) .puff{left:34%;cursor:default}
+.sea:not(.intro) :is(.dock,.route,.puff span){display:none}
 .sea.outro .puff{animation:byePP 2.4s ease-in forwards}
 @keyframes byePP{40%{transform:rotate(-12deg)}100%{transform:translate(60vw,-10vh);opacity:0}}
 @media(prefers-reduced-motion:reduce){.sea *{animation:none!important;transition:none!important}}
+.sea .puff span{width:23%;aspect-ratio:.8;padding:0;background:linear-gradient(#1280ac,#1280ac) center 35% / 60% 2px no-repeat,linear-gradient(#1280ac,#1280ac) center 55% / 60% 2px no-repeat,white;font-size:0}
 @media(prefers-reduced-motion:reduce){.sea i{display:none}}
-.pp-drawn {display:inline-block;width:1.22em;line-height:0;vertical-align:middle}
-.pp-drawn svg{display:block;width:100%}
-.sea.outro .puff {position:absolute;left:34%;width:32%;cursor:default}
-.sea.outro .pp-drawn {width:100%}
-.pp-mark {width:min(118px,90%);color:#3189b6;vertical-align:middle}
 #root .dashboard .pp-floating section {
   box-sizing:border-box;background:#fffdf5;overflow:auto;overscroll-behavior:contain;
   overflow-wrap:anywhere;padding-top:0;max-height:min(55dvh,calc(100dvh - 165px));
@@ -1185,18 +1191,12 @@ html { scrollbar-color: #8dc9df #eaf8ff; scrollbar-width: thin; }
 #root .pp-floating .pp-fish {position:relative}
 @media(max-height:440px){#root .dashboard .pp-floating section{position:fixed;top:8px;bottom:8px;right:80px;max-height:none;width:min(340px,calc(100vw - 88px))}}
 
-.pp-life {display:inline-block;width:1.22em;height:1em;vertical-align:middle}
-.empty-state .pp-shell {width:82px;height:58px}
-.welcome-card .mascot .pp-drawn {position:relative}
-.welcome-card .mascot .pp-drawn::before,
-.welcome-card .mascot .pp-drawn::after {
-  content:"";position:absolute;left:99%;top:18%;width:7px;height:7px;
-  border:1.5px solid #69b6dc;border-radius:50%;background:#dcf6ff;
+.modal-card button.pp-manage-devices {
+  appearance:none;display:inline-flex;align-items:center;justify-content:center;
+  margin:6px 0 4px;padding:8px 15px;border:1.5px solid #428aaf;border-radius:18px;
+  background:#b8e7fc;color:#104768;box-shadow:0 2px 0 #77b6d3;
+  font:700 14px/1.3 "DM Sans",sans-serif;cursor:pointer;
 }
-.welcome-card .mascot .pp-drawn::after {left:116%;top:-4%;width:4px;height:4px}
-@media (prefers-reduced-motion:no-preference) {
-  .welcome-card .mascot .pp-drawn {animation:ppDrift 2.8s ease-in-out infinite}
-  .brand-fish .pp-home {animation:ppSwim 3.8s ease-in-out infinite}
-  @keyframes ppDrift {50% {transform:translateY(-4px) rotate(-4deg)}}
-  @keyframes ppSwim {50% {transform:translate(3px,-2px) rotate(-5deg)}}
-}
+.modal-card button.pp-manage-devices:hover {background:#91d6f7}
+.modal-card button.pp-manage-devices:focus-visible {outline:3px solid #19638a;outline-offset:3px}
+.modal-card button.pp-manage-devices:active {box-shadow:none;transform:translateY(2px)}

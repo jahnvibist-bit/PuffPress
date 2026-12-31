@@ -1,4 +1,3 @@
-import { Puffy } from "../Puffy.jsx";
 import { useRef, useState } from "react";
 import "./ResponsiveHelp.css";
 import "./FishAndFolders.css";
@@ -284,7 +283,7 @@ export default function HelpBot({ page }) {
           else setOpen(true);
         }}
       >
-        <Puffy />
+        <span aria-hidden="true">🐡</span>
         {!seen && <small>Ask Puffy</small>}
       </button>
 
