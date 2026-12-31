@@ -1184,3 +1184,19 @@ html { scrollbar-color: #8dc9df #eaf8ff; scrollbar-width: thin; }
 #root .dashboard:has(.pp-fish[aria-expanded=true]) .pp-guide-tip {display:none}
 #root .pp-floating .pp-fish {position:relative}
 @media(max-height:440px){#root .dashboard .pp-floating section{position:fixed;top:8px;bottom:8px;right:80px;max-height:none;width:min(340px,calc(100vw - 88px))}}
+
+.pp-life {display:inline-block;width:1.22em;height:1em;vertical-align:middle}
+.empty-state .pp-shell {width:82px;height:58px}
+.welcome-card .mascot .pp-drawn {position:relative}
+.welcome-card .mascot .pp-drawn::before,
+.welcome-card .mascot .pp-drawn::after {
+  content:"";position:absolute;left:99%;top:18%;width:7px;height:7px;
+  border:1.5px solid #69b6dc;border-radius:50%;background:#dcf6ff;
+}
+.welcome-card .mascot .pp-drawn::after {left:116%;top:-4%;width:4px;height:4px}
+@media (prefers-reduced-motion:no-preference) {
+  .welcome-card .mascot .pp-drawn {animation:ppDrift 2.8s ease-in-out infinite}
+  .brand-fish .pp-home {animation:ppSwim 3.8s ease-in-out infinite}
+  @keyframes ppDrift {50% {transform:translateY(-4px) rotate(-4deg)}}
+  @keyframes ppSwim {50% {transform:translate(3px,-2px) rotate(-5deg)}}
+}

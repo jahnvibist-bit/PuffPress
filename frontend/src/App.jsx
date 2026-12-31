@@ -761,12 +761,12 @@ function App() {
           ))}
         </nav>
 
-        <div className="sidebar-ocean" aria-hidden="true"><OceanMark /></div>
+        <div className="sidebar-ocean" aria-hidden="true"><OceanMark mode="sidebar" /></div>
       </aside>
 
       <header className="topbar">
         <div className="brand brand-with-greeting">
-          <span className="brand-fish"><Puffy /></span>
+          <span className="brand-fish"><OceanMark page={activePage} /></span>
           <div className="brand-copy">
             <span>PuffPress</span>
             {activePage === "home" && (
@@ -938,7 +938,7 @@ function App() {
 
             {devices.length === 0 ? (
               <div className="empty-state">
-                <OceanMark />
+                <OceanMark page="shell" />
                 <p>No devices yet. Use the mint Add Device bubble on Home.</p>
               </div>
             ) : (
@@ -1035,7 +1035,7 @@ function App() {
         )}
 
         <div className="bottom-doodles" aria-hidden="true">
-          <OceanMark />
+          <OceanMark mode="footer" page={activePage} />
         </div>
       </main>
 
@@ -1209,7 +1209,7 @@ function App() {
 
             {activeModal === "pair" && (
               <>
-                <h2><Puffy /> Pair a Device</h2>
+                <h2><OceanMark page="devices" /> Pair a Device</h2>
                 <p>Scan the QR code on another device or open the pairing page on this device.</p>
 
                 {pairing?.pairing_id && (
