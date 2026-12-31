@@ -1,6 +1,20 @@
 {
-  "routes": [
-    { "handle": "filesystem" },
-    { "src": "/(.*)", "dest": "/index.html" }
+  "rewrites": [
+    {
+      "source": "/api/storage",
+      "destination": "https://puffpress.onrender.com/storage"
+    },
+    {
+      "source": "/api/devices",
+      "destination": "https://puffpress.onrender.com/devices"
+    },
+    {
+      "source": "/api/files",
+      "destination": "https://puffpress.onrender.com/files"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
+    }
   ]
 }

@@ -1146,3 +1146,41 @@ html { scrollbar-color: #8dc9df #eaf8ff; scrollbar-width: thin; }
 .upload-preference-later { background: transparent; border: 0; color: #22536b; text-decoration: underline; cursor: pointer; padding: .5rem; }
 
 .device-page-list .modal-device .saved-device-priority { display: block; width: fit-content; margin: .25rem 0; padding: .12rem .5rem; border-radius: .5rem; color: #16455f; background: #d3edfa; font-weight: 700; }
+
+.sea{position:fixed;inset:0;isolation:isolate;z-index:9999;overflow:auto;display:grid;place-items:center;background:radial-gradient(ellipse at 45% 0%,#fcffff 0%,#d9f7ff 32%,#a1ddf6 66%,#58b4df);color:#103f65;font:16px/1.5 "Trebuchet MS",system-ui,sans-serif;text-align:center}
+.sea:before{content:"";position:absolute;inset:0;background:repeating-conic-gradient(from 147deg at 45% -26%,#fff3 0deg 7deg,transparent 9deg 18deg,#fff2 19deg 21deg,transparent 22deg 28deg);mask-image:linear-gradient(black,transparent 72%);z-index:-2}
+.sea .reef{position:absolute;bottom:0;width:100%;height:min(30vh,310px);z-index:-1}
+.sea i{position:absolute;bottom:0;border:1.5px solid #fff9;box-shadow:inset 2px 2px #fffd;border-radius:50%;aspect-ratio:1;animation:risePP var(--d) linear infinite;pointer-events:none;z-index:-1}
+@keyframes risePP{to{transform:translate(-25px,-105dvh)}}
+.sea .bay{width:min(92vw,520px);padding:24px 0 9vh;animation:surfacePP .58s ease-out}
+@keyframes surfacePP{from{opacity:0;transform:translateY(20px)}}
+.sea h1{margin:10px 0;color:#133e60;font:900 clamp(43px,8vw,76px)/1.12 "Trebuchet MS",system-ui,sans-serif;letter-spacing:-.065em;text-shadow:0 4px #fff9}
+.sea b{color:#0879ba}
+.sea p{margin:14px auto 26px;max-width:92%;color:#214e6c;font:500 clamp(15px,2.2vw,18px)/1.5 system-ui}
+.sea button{display:block;border:0;padding:0;margin:auto;cursor:pointer;background:none;color:inherit;font:inherit;box-shadow:none;opacity:1}
+.sea .pass{margin-top:16px;padding:9px 20px;font-size:14px;text-decoration:underline;text-underline-offset:4px}
+.sea .track{height:clamp(103px,24vw,152px);position:relative;width:92%;margin:auto;display:flex;align-items:center}
+.sea svg{display:block;width:100%;pointer-events:none}
+.sea .puff{left:0;transition:left .75s cubic-bezier(.4,0,.22,1);cursor:grab}
+.sea .puff svg{animation:bobPP 2s ease-in-out infinite alternate}
+@keyframes bobPP{to{transform:translateY(-7px) rotate(-4deg)}}
+.sea:not(.intro) .puff{left:34%;cursor:default}
+.sea.outro .puff{animation:byePP 2.4s ease-in forwards}
+@keyframes byePP{40%{transform:rotate(-12deg)}100%{transform:translate(60vw,-10vh);opacity:0}}
+@media(prefers-reduced-motion:reduce){.sea *{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){.sea i{display:none}}
+.pp-drawn {display:inline-block;width:1.22em;line-height:0;vertical-align:middle}
+.pp-drawn svg{display:block;width:100%}
+.sea.outro .puff {position:absolute;left:34%;width:32%;cursor:default}
+.sea.outro .pp-drawn {width:100%}
+.pp-mark {width:min(118px,90%);color:#3189b6;vertical-align:middle}
+#root .dashboard .pp-floating section {
+  box-sizing:border-box;background:#fffdf5;overflow:auto;overscroll-behavior:contain;
+  overflow-wrap:anywhere;padding-top:0;max-height:min(55dvh,calc(100dvh - 165px));
+}
+#root .pp-floating .pp-chat-header {position:sticky;top:0;z-index:3;
+  background:#fffdf5;margin:0 -1rem .5rem;padding:.6rem 1rem;border-bottom:1px solid #d2e5ec}
+#root .pp-floating section :is(p,div,label,form,button,input){min-width:0;max-width:100%;overflow-wrap:anywhere}
+#root .dashboard:has(.pp-fish[aria-expanded=true]) .pp-guide-tip {display:none}
+#root .pp-floating .pp-fish {position:relative}
+@media(max-height:440px){#root .dashboard .pp-floating section{position:fixed;top:8px;bottom:8px;right:80px;max-height:none;width:min(340px,calc(100vw - 88px))}}

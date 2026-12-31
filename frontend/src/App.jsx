@@ -1,3 +1,4 @@
+import { Puffy, OceanMark, Goodbye } from "./Puffy.jsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   getDevices,
@@ -80,6 +81,8 @@ function App() {
   const [activePage, setActivePage] = useState("home");
   const [activeModal, setActiveModal] = useState(null);
 
+  const [goodbye, setGoodbye] = useState(false);
+  const closeGoodbye = useCallback(() => setGoodbye(false), []);
   const [checkingAuth, setCheckingAuth] = useState(true);
   const [accountId, setAccountId] = useState(null);
   const currentAccount = useRef(null);
@@ -346,6 +349,7 @@ function App() {
   async function logout() {
     try {
       await signOutUser();
+      setGoodbye(true);
       localStorage.removeItem("puffpress_name");
       changeAuthMode("signin");
     } catch (err) {
@@ -544,6 +548,7 @@ function App() {
     }
   }
 
+  if (goodbye) return <Goodbye onClose={closeGoodbye} />;
   if (checkingAuth) return <p>Checking PuffPress session…</p>;
 
   const passwordField = (
@@ -611,7 +616,7 @@ function App() {
       <div className="ocean-page welcome-page">
         <section className="welcome-card sketch-card">
           <div className="tape" />
-          <div className="mascot">🐡</div>
+          <div className="mascot"><Puffy /></div>
           <h1>PuffPress</h1>
           <p className="tagline">Your Files, Your Devices, Your Cloud.</p>
 
@@ -684,7 +689,7 @@ function App() {
       <div className="ocean-page welcome-page">
         <section className="welcome-card sketch-card">
           <div className="tape" />
-          <div className="mascot">🐡</div>
+          <div className="mascot"><Puffy /></div>
           <h1>PuffPress</h1>
           <p className="tagline">Your Files, Your Devices, Your Cloud.</p>
           <div className="sketch-wave">﹏﹏﹏﹏﹏</div>
@@ -735,7 +740,7 @@ function App() {
         </div>
 
         <div className="sidebar-brand">
-          <span>🐡</span>
+          <span><Puffy /></span>
           <strong>PuffPress</strong>
           <small>Your little cloud ☁</small>
         </div>
@@ -756,12 +761,12 @@ function App() {
           ))}
         </nav>
 
-        <div className="sidebar-ocean" aria-hidden="true">🐚 ﹏ 🪸</div>
+        <div className="sidebar-ocean" aria-hidden="true"><OceanMark /></div>
       </aside>
 
       <header className="topbar">
         <div className="brand brand-with-greeting">
-          <span className="brand-fish">🐡</span>
+          <span className="brand-fish"><Puffy /></span>
           <div className="brand-copy">
             <span>PuffPress</span>
             {activePage === "home" && (
@@ -933,7 +938,7 @@ function App() {
 
             {devices.length === 0 ? (
               <div className="empty-state">
-                <span>🐚</span>
+                <OceanMark />
                 <p>No devices yet. Use the mint Add Device bubble on Home.</p>
               </div>
             ) : (
@@ -1030,7 +1035,7 @@ function App() {
         )}
 
         <div className="bottom-doodles" aria-hidden="true">
-          <span>﹏﹏﹏</span><span>🐚 ◌ ✧ 🪸</span><span>﹏﹏﹏</span>
+          <OceanMark />
         </div>
       </main>
 
@@ -1204,7 +1209,7 @@ function App() {
 
             {activeModal === "pair" && (
               <>
-                <h2>🐡 Pair a Device</h2>
+                <h2><Puffy /> Pair a Device</h2>
                 <p>Scan the QR code on another device or open the pairing page on this device.</p>
 
                 {pairing?.pairing_id && (
@@ -1247,7 +1252,7 @@ function App() {
 
             {activeModal === "profile" && (
               <>
-                <div className="mascot">🐡</div>
+                <div className="mascot"><Puffy /></div>
                 <h2>Hello, {user}!</h2>
                 <p>Welcome to your little cloud.</p>
                 <button type="button" className="primary-btn" onClick={logout}>

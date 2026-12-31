@@ -133,7 +133,16 @@ async function apiFetch(path, options = {}) {
     `Bearer ${session.access_token}`
   );
 
-  const res = await fetch(`${API_BASE}${path}`, {
+  // Dashboard reads go through Vite locally and Vercel in production.
+  // Preserve explicit custom API hosts, uploads, downloads and mutations.
+  const dashboardRead = ["/storage", "/files", "/devices"].includes(path)
+    && (options.method || "GET") === "GET";
+  const base = API_BASE.replace(/\/+$/, "");
+  const useProxy = dashboardRead && (base === "/api" ||
+    (import.meta.env.DEV && ["http://localhost:8000", "http://127.0.0.1:8000"].includes(base)) ||
+    (import.meta.env.PROD && base === "https://puffpress.onrender.com"));
+  const res = await fetch(`${useProxy ? "/api" : API_BASE}${path}`, {
+    ...(useProxy ? { cache: "no-store" } : {}),
     ...options,
     headers,
   });
